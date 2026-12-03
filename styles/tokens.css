@@ -1,0 +1,67 @@
+:root {
+  /* Core Canvas & Surfaces (Supabase + HackLLM dark depth) */
+  --bg-canvas: #09090b;
+  --bg-sidebar: #0e0e11;
+  --bg-surface: #121215;
+  --bg-elevated: #18181c;
+  --bg-hover: #1f1f25;
+  --bg-inset: #0c0c0e;
+
+  /* Crisp 1px Hairline Borders */
+  --border-subtle: #222228;
+  --border-default: #2c2c34;
+  --border-strong: #3f3f4a;
+  --border-focus: #3ecf8e;
+
+  /* Typography Hierarchy */
+  --text-primary: #f4f4f6;
+  --text-secondary: #a1a1aa;
+  --text-muted: #71717a;
+  --text-faint: #52525b;
+  --text-inverse: #09090b;
+
+  /* Brand & Semantic Accents */
+  --accent-emerald: #3ecf8e;
+  --accent-emerald-dim: rgba(62, 207, 142, 0.12);
+  --accent-emerald-border: rgba(62, 207, 142, 0.35);
+
+  /* Tactile Jellykit Accents (used with restraint) */
+  --accent-canary: #facc15;
+  --accent-canary-dim: rgba(250, 204, 21, 0.12);
+  --accent-canary-border: rgba(250, 204, 21, 0.4);
+
+  --accent-amber: #f59e0b;
+  --accent-amber-dim: rgba(245, 158, 11, 0.12);
+  --accent-amber-border: rgba(245, 158, 11, 0.35);
+
+  --accent-coral: #f43f5e;
+  --accent-coral-dim: rgba(244, 63, 94, 0.12);
+  --accent-coral-border: rgba(244, 63, 94, 0.38);
+
+  --accent-sky: #38bdf8;
+  --accent-sky-dim: rgba(56, 189, 248, 0.12);
+  --accent-sky-border: rgba(56, 189, 248, 0.35);
+
+  --accent-violet: #a78bfa;
+  --accent-violet-dim: rgba(167, 139, 250, 0.12);
+  --accent-violet-border: rgba(167, 139, 250, 0.35);
+
+  /* Typography Families */
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', 'SF Mono', Menlo, Monaco, Consolas, monospace;
+
+  /* Radii (Sharp HackLLM data cells + subtle Supabase containers) */
+  --radius-xs: 2px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+
+  /* Layout */
+  --sidebar-width: 248px;
+  --topbar-height: 48px;
+
+  /* Tactile Hard Offset (Jellykit-inspired micro accent for primary actions) */
+  --shadow-tactile: 2px 2px 0px #f4f4f6;
+  --shadow-tactile-canary: 3px 3px 0px rgba(250, 204, 21, 0.35);
+  --shadow-tactile-emerald: 3px 3px 0px rgba(62, 207, 142, 0.3);
+}

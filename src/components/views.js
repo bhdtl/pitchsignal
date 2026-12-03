@@ -1,0 +1,1023 @@
+import { TRAIT_META } from '../data/players.js';
+import { t } from '../i18n/translations.js';
+import { renderContextBars, renderRadarSvg } from './charts.js';
+
+function esc(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function totalSources(player) {
+  const s = player.sourcesBreakdown;
+  return s.youtube + s.press + s.pk;
+}
+
+function getTopTraits(player) {
+  return [...TRAIT_META]
+    .sort((a, b) => player.traits[b.key] - player.traits[a.key])
+    .slice(0, 3);
+}
+
+const ICONS = {
+  radar: `<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><line x1="12" y1="3" x2="12" y2="12"/><line x1="12" y1="12" x2="18.5" y2="8"/></svg>`,
+  grid: `<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>`,
+  file: `<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>`,
+  compare: `<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="12" y1="3" x2="12" y2="21"/><polyline points="6 8 3 12 6 16"/><polyline points="18 8 21 12 18 16"/></svg>`,
+  search: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>`,
+  print: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>`,
+};
+
+export function renderSidebar(state) {
+  const { lang, activeView, players, selectedPlayerId } = state;
+  const trackedPlayers = players.filter((p) => p.tracked);
+
+  return `
+    <aside class="sidebar">
+      <div class="sidebar-brand">
+        <button class="brand-lockup" data-action="nav" data-view="overview">
+          <div class="brand-mark">
+            <span></span><span></span><span></span><span></span>
+          </div>
+          <div>
+            <div class="brand-title">PITCHSIGNAL</div>
+          </div>
+        </button>
+        <span class="brand-badge">v0.1</span>
+      </div>
+
+      <div class="sidebar-search-wrap">
+        <button class="sidebar-search-btn" data-action="open-cmd">
+          <span style="display:flex;align-items:center;gap:7px;">
+            ${ICONS.search}
+            <span>${esc(t(lang, 'nav.searchTrigger'))}</span>
+          </span>
+          <span class="kbd">⌘K</span>
+        </button>
+      </div>
+
+      <div class="sidebar-section">
+        <div class="sidebar-label">${esc(t(lang, 'nav.workspace'))}</div>
+        <div class="nav-list">
+          <button class="nav-item ${activeView === 'overview' ? 'active' : ''}" data-action="nav" data-view="overview">
+            <span class="nav-item-left">${ICONS.radar}<span>${esc(t(lang, 'nav.overview'))}</span></span>
+          </button>
+          <button class="nav-item ${activeView === 'directory' ? 'active' : ''}" data-action="nav" data-view="directory">
+            <span class="nav-item-left">${ICONS.grid}<span>${esc(t(lang, 'nav.directory'))}</span></span>
+            <span class="kbd">${players.length}</span>
+          </button>
+          <button class="nav-item ${activeView === 'dossier' ? 'active' : ''}" data-action="nav" data-view="dossier">
+            <span class="nav-item-left">${ICONS.file}<span>${esc(t(lang, 'nav.dossier'))}</span></span>
+          </button>
+          <button class="nav-item ${activeView === 'compare' ? 'active' : ''}" data-action="nav" data-view="compare">
+            <span class="nav-item-left">${ICONS.compare}<span>${esc(t(lang, 'nav.compare'))}</span></span>
+          </button>
+        </div>
+      </div>
+
+      <div class="sidebar-section">
+        <div class="sidebar-label">${esc(t(lang, 'nav.watchlist'))} (${trackedPlayers.length})</div>
+        <div class="nav-list">
+          ${trackedPlayers
+            .map(
+              (p) => `
+            <button class="watchlist-item ${activeView === 'dossier' && selectedPlayerId === p.id ? 'active' : ''}" data-action="open-player" data-id="${esc(p.id)}">
+              <span class="watchlist-left">
+                <span class="status-dot ${esc(p.riskLevel)}"></span>
+                <span class="watchlist-name">${esc(p.name)}</span>
+              </span>
+              <span class="mono-label" style="font-size:9.5px">${esc(p.position)}</span>
+            </button>
+          `
+            )
+            .join('')}
+        </div>
+      </div>
+
+      <div class="sidebar-footer">
+        ${
+          activeView === 'dossier'
+            ? `<button class="btn" style="width:100%" data-action="print-brief">${ICONS.print}<span>${esc(t(lang, 'nav.printBrief'))}</span></button>`
+            : ''
+        }
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:2px 4px;">
+          <span class="mono-label" style="font-size:9.5px">${esc(t(lang, 'brandSub'))}</span>
+          <div class="lang-toggle">
+            <button class="lang-btn ${lang === 'en' ? 'active' : ''}" data-action="set-lang" data-lang="en">EN</button>
+            <button class="lang-btn ${lang === 'de' ? 'active' : ''}" data-action="set-lang" data-lang="de">DE</button>
+          </div>
+        </div>
+      </div>
+    </aside>
+  `;
+}
+
+export function renderTopbar(state) {
+  const { lang, activeView, players, selectedPlayerId } = state;
+  const currentPlayer = players.find((p) => p.id === selectedPlayerId) || players[0];
+
+  let trail = '';
+  if (activeView === 'overview') trail = 'OVERVIEW / DISCOVERY';
+  else if (activeView === 'directory') trail = 'DIRECTORY / ALL PROFILES';
+  else if (activeView === 'compare') trail = 'COMPARE / HEAD-TO-HEAD';
+  else if (activeView === 'dossier' && currentPlayer) {
+    trail = `DOSSIER / ${currentPlayer.name.toUpperCase()}`;
+  }
+
+  return `
+    <header class="topbar">
+      <div class="breadcrumb">
+        <span>&gt; PITCHSIGNAL</span>
+        <span>/</span>
+        <span class="breadcrumb-active">${esc(trail)}</span>
+      </div>
+      <div class="topbar-right">
+        <span class="status-pill">
+          <span class="pulse"></span>
+          <span>${esc(t(lang, 'nav.pipelineStatus'))}</span>
+        </span>
+        <div class="lang-toggle">
+          <button class="lang-btn ${lang === 'en' ? 'active' : ''}" data-action="set-lang" data-lang="en">EN</button>
+          <button class="lang-btn ${lang === 'de' ? 'active' : ''}" data-action="set-lang" data-lang="de">DE</button>
+        </div>
+      </div>
+    </header>
+  `;
+}
+
+export function renderPlayerCard(player, lang) {
+  const topTraits = getTopTraits(player);
+  const srcCount = totalSources(player);
+
+  return `
+    <article class="player-card">
+      <div class="player-card-top" data-action="open-player" data-id="${esc(player.id)}">
+        <div class="player-card-head">
+          <div class="player-id-wrap">
+            <div class="avatar-box" style="border-color:${player.archetypeColor}66">${esc(player.initials)}</div>
+            <div>
+              <div class="player-name">${esc(player.name)}</div>
+              <div class="player-meta">${esc(player.position)} · ${esc(player.club)} · ${player.age}</div>
+            </div>
+          </div>
+          <span class="pill pill-${esc(player.riskLevel)}">${esc(t(lang, `riskLevels.${player.riskLevel}`))}</span>
+        </div>
+
+        <div style="margin-top:6px;">
+          <span class="mono-label" style="color:${player.archetypeColor};font-size:10px;">
+            ● ${esc(player.archetype[lang])}
+          </span>
+        </div>
+
+        <div class="trait-chip-row">
+          ${topTraits
+            .map(
+              (tr) => `
+            <span class="trait-micro">
+              <span class="trait-square" style="background:${tr.color}"></span>
+              <span>${esc(t(lang, `traits.${tr.key}`).split(' ')[0])}</span>
+              <strong>${player.traits[tr.key]}</strong>
+            </span>
+          `
+            )
+            .join('')}
+        </div>
+      </div>
+
+      <div class="kv-rows">
+        <div class="kv-row">
+          <span class="kv-key">${lang === 'de' ? 'QUELLENBASIS' : 'SOURCES'}</span>
+          <span class="kv-val">${srcCount} ${esc(t(lang, 'directory.sources'))} (${player.sourcesBreakdown.youtube} YT · ${player.sourcesBreakdown.press} Press)</span>
+        </div>
+        <div class="kv-row">
+          <span class="kv-key">${lang === 'de' ? 'AKTUALITÄT' : 'FRESHNESS'}</span>
+          <span class="kv-val">
+            <span class="pill pill-${esc(player.freshness)}" style="font-size:9.5px;padding:1px 6px;">
+              ${esc(t(lang, `freshness.${player.freshness}`))} · ${esc(player.lastSyncedLabel[lang])}
+            </span>
+          </span>
+        </div>
+      </div>
+
+      <div class="player-card-actions">
+        <div style="display:flex;gap:6px;">
+          <button class="btn" style="padding:5px 9px;font-size:11.5px;" data-action="toggle-track" data-id="${esc(player.id)}">
+            ${player.tracked ? '★ ' + esc(t(lang, 'directory.tracked')) : '☆ ' + esc(t(lang, 'directory.track'))}
+          </button>
+          <button class="btn btn-ghost" style="padding:5px 9px;font-size:11.5px;" data-action="compare-with" data-id="${esc(player.id)}">
+            ${esc(t(lang, 'directory.compare'))}
+          </button>
+        </div>
+        <button class="btn btn-emerald" style="padding:5px 10px;font-size:11.5px;" data-action="open-player" data-id="${esc(player.id)}">
+          ${esc(t(lang, 'overview.openDossier'))} ↗
+        </button>
+      </div>
+    </article>
+  `;
+}
+
+export function renderOverview(state) {
+  const { lang, players, alerts, discovery } = state;
+  const totalSrc = players.reduce((acc, p) => acc + totalSources(p), 0);
+  const scanSteps = t(lang, 'overview.scanSteps');
+
+  return `
+    <section class="discovery-hero">
+      <div class="hero-eyebrow">
+        <span>◆</span>
+        <span>${esc(t(lang, 'overview.eyebrow'))}</span>
+      </div>
+      <h1 class="hero-title">${esc(t(lang, 'overview.heroTitle'))}</h1>
+      <p class="hero-subtitle">${esc(t(lang, 'overview.heroSubtitle'))}</p>
+
+      <form class="discovery-form" id="discovery-form">
+        <div class="discovery-input-wrap">
+          <span class="discovery-input-icon">${ICONS.search}</span>
+          <input
+            type="text"
+            class="discovery-input"
+            id="discovery-input"
+            value="${esc(discovery.query)}"
+            placeholder="${esc(t(lang, 'overview.inputPlaceholder'))}"
+            autocomplete="off"
+          />
+        </div>
+        <button type="submit" class="btn btn-primary" ${discovery.scanning ? 'disabled' : ''}>
+          ${esc(t(lang, 'overview.scanCta'))} ↗
+        </button>
+      </form>
+
+      <div class="quick-chips">
+        <span class="mono-label">${esc(t(lang, 'overview.tryQuick'))}</span>
+        <button type="button" class="quick-chip" data-action="quick-scan" data-name="Kevin Behrens">Kevin Behrens</button>
+        <button type="button" class="quick-chip" data-action="quick-scan" data-name="Nico Schlotterbeck">Nico Schlotterbeck</button>
+        <button type="button" class="quick-chip" data-action="quick-scan" data-name="Karim Adeyemi">Karim Adeyemi</button>
+        <button type="button" class="quick-chip" data-action="quick-scan" data-name="Florian Wirtz">Florian Wirtz (Live Sim)</button>
+        <button type="button" class="quick-chip" data-action="quick-scan" data-name="Jude Bellingham">Jude Bellingham (Live Sim)</button>
+      </div>
+
+      ${
+        discovery.scanning
+          ? `
+        <div class="scan-terminal">
+          <div class="scan-terminal-head">
+            <span>&gt; ${esc(t(lang, 'overview.scanningLabel'))} :: "${esc(discovery.targetName)}"</span>
+            <span>${Math.min(100, Math.round(((discovery.step + 1) / scanSteps.length) * 100))}%</span>
+          </div>
+          <div class="scan-steps">
+            ${scanSteps
+              .map((label, idx) => {
+                const status =
+                  idx < discovery.step ? 'done' : idx === discovery.step ? 'active' : '';
+                const icon = idx < discovery.step ? '✓' : idx === discovery.step ? '▸' : '·';
+                return `<div class="scan-step ${status}"><span>${icon}</span><span>0${idx + 1} · ${esc(label)}</span></div>`;
+              })
+              .join('')}
+          </div>
+        </div>
+      `
+          : ''
+      }
+    </section>
+
+    <div class="stat-bar">
+      <div class="stat-cell">
+        <div class="stat-value">${players.length}</div>
+        <div class="mono-label">${esc(t(lang, 'overview.statPlayers'))}</div>
+      </div>
+      <div class="stat-cell">
+        <div class="stat-value">${totalSrc}</div>
+        <div class="mono-label">${esc(t(lang, 'overview.statSources'))}</div>
+      </div>
+      <div class="stat-cell">
+        <div class="stat-value" style="color:var(--accent-canary)">${alerts.length}</div>
+        <div class="mono-label">${esc(t(lang, 'overview.statAlerts'))}</div>
+      </div>
+      <div class="stat-cell">
+        <div class="stat-value" style="color:var(--accent-emerald)">91%</div>
+        <div class="mono-label">${esc(t(lang, 'overview.statConfidence'))}</div>
+      </div>
+    </div>
+
+    <div class="overview-grid">
+      <div>
+        <div class="section-header">
+          <div>
+            <h2 class="section-title">${esc(t(lang, 'overview.recentTitle'))}</h2>
+            <p class="section-sub">${esc(t(lang, 'overview.recentSubtitle'))}</p>
+          </div>
+          <button class="btn btn-ghost" data-action="nav" data-view="directory">${esc(t(lang, 'overview.viewAll'))} →</button>
+        </div>
+        <div class="player-grid" style="grid-template-columns:1fr;">
+          ${players.slice(0, 3).map((p) => renderPlayerCard(p, lang)).join('')}
+        </div>
+      </div>
+
+      <div>
+        <div class="section-header">
+          <div>
+            <h2 class="section-title">${esc(t(lang, 'overview.alertsTitle'))}</h2>
+            <p class="section-sub">${esc(t(lang, 'overview.alertsSubtitle'))}</p>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="alert-list">
+            ${alerts
+              .map(
+                (a) => `
+              <div class="alert-item" data-action="open-player" data-id="${esc(a.playerId)}">
+                <div class="alert-head">
+                  <div class="alert-player">
+                    <span class="status-dot ${esc(a.severity)}"></span>
+                    <span>${esc(a.playerName)}</span>
+                  </div>
+                  <span class="pill">${esc(a.source)} · ${esc(a.timeAgo[lang])}</span>
+                </div>
+                <p class="alert-text">${esc(a.text[lang])}</p>
+              </div>
+            `
+              )
+              .join('')}
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+export function renderDirectory(state) {
+  const { lang, players, dirFilters } = state;
+  const q = dirFilters.search.trim().toLowerCase();
+
+  const filtered = players.filter((p) => {
+    if (dirFilters.position !== 'all' && p.position !== dirFilters.position) return false;
+    if (dirFilters.risk !== 'all' && p.riskLevel !== dirFilters.risk) return false;
+    if (dirFilters.freshness !== 'all' && p.freshness !== dirFilters.freshness) return false;
+    if (q) {
+      const hay = `${p.name} ${p.club} ${p.archetype.en} ${p.archetype.de} ${p.position}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  const positions = ['all', ...new Set(players.map((p) => p.position))];
+
+  return `
+    <div class="section-header" style="margin-bottom:18px;">
+      <div>
+        <h1 class="section-title" style="font-size:22px;">${esc(t(lang, 'directory.title'))}</h1>
+        <p class="section-sub">${esc(t(lang, 'directory.subtitle'))}</p>
+      </div>
+      <span class="mono-label">${esc(t(lang, 'directory.showing'))} ${filtered.length} / ${players.length} ${esc(t(lang, 'directory.playersCount'))}</span>
+    </div>
+
+    <div class="filter-panel">
+      <div class="filter-search-bar">
+        ${ICONS.search}
+        <input
+          type="text"
+          id="dir-search-input"
+          class="filter-search-input"
+          value="${esc(dirFilters.search)}"
+          placeholder="${esc(t(lang, 'directory.searchPlaceholder'))}"
+        />
+        <span class="kbd">/</span>
+      </div>
+      <div class="filter-columns">
+        <div class="filter-col">
+          <div class="mono-label">${esc(t(lang, 'directory.filterPosition'))}</div>
+          <div class="filter-tags">
+            ${positions
+              .map(
+                (pos) => `
+              <button class="filter-tag ${dirFilters.position === pos ? 'active' : ''}" data-action="dir-filter" data-key="position" data-val="${esc(pos)}">
+                ${pos === 'all' ? esc(t(lang, 'directory.all')) : esc(pos)}
+              </button>
+            `
+              )
+              .join('')}
+          </div>
+        </div>
+        <div class="filter-col">
+          <div class="mono-label">${esc(t(lang, 'directory.filterRisk'))}</div>
+          <div class="filter-tags">
+            ${['all', 'low', 'moderate', 'high']
+              .map(
+                (r) => `
+              <button class="filter-tag ${dirFilters.risk === r ? 'active' : ''}" data-action="dir-filter" data-key="risk" data-val="${r}">
+                ${esc(t(lang, `directory.${r}`))}
+              </button>
+            `
+              )
+              .join('')}
+          </div>
+        </div>
+        <div class="filter-col">
+          <div class="mono-label">${esc(t(lang, 'directory.filterFreshness'))}</div>
+          <div class="filter-tags">
+            ${['all', 'fresh', 'stale']
+              .map(
+                (f) => `
+              <button class="filter-tag ${dirFilters.freshness === f ? 'active' : ''}" data-action="dir-filter" data-key="freshness" data-val="${f}">
+                ${esc(t(lang, `directory.${f}`))}
+              </button>
+            `
+              )
+              .join('')}
+          </div>
+        </div>
+      </div>
+    </div>
+
+    ${
+      filtered.length
+        ? `<div class="player-grid">${filtered.map((p) => renderPlayerCard(p, lang)).join('')}</div>`
+        : `
+      <div class="panel panel-pad" style="text-align:center;padding:38px 20px;">
+        <p style="color:var(--text-secondary);margin-bottom:14px;">${esc(t(lang, 'directory.noResults'))}</p>
+        ${
+          dirFilters.search.trim()
+            ? `<button class="btn btn-primary" data-action="quick-scan" data-name="${esc(dirFilters.search.trim())}">${esc(t(lang, 'directory.scanQuery'))} "${esc(dirFilters.search.trim())}" ↗</button>`
+            : ''
+        }
+      </div>
+    `
+    }
+  `;
+}
+
+export function renderDossier(state) {
+  const { lang, players, selectedPlayerId, dossierUi } = state;
+  const player = players.find((p) => p.id === selectedPlayerId) || players[0];
+  if (!player) return '';
+
+  const srcTotal = totalSources(player);
+  const filteredEvidence = player.evidence.filter((ev) => {
+    if (dossierUi.timeframe === '12m' && !ev.within12m) return false;
+    if (dossierUi.sourceFilter !== 'all' && ev.sourceType !== dossierUi.sourceFilter) return false;
+    if (dossierUi.traitFilter && !ev.traits.includes(dossierUi.traitFilter)) return false;
+    return true;
+  });
+
+  return `
+    ${
+      player.simulated
+        ? `<div class="simulated-banner">◆ ${esc(t(lang, 'dossier.simulatedBanner'))}</div>`
+        : ''
+    }
+
+    <section class="dossier-header">
+      <div class="dossier-header-top">
+        <div class="dossier-identity">
+          <div class="avatar-lg" style="border-color:${player.archetypeColor}88">${esc(player.initials)}</div>
+          <div>
+            <div class="dossier-name-row">
+              <h1 class="dossier-name">${esc(player.name)}</h1>
+              <span class="pill" style="color:${player.archetypeColor};border-color:${player.archetypeColor}55;background:${player.archetypeColor}16;">
+                ● ${esc(player.archetype[lang])}
+              </span>
+              <span class="pill pill-${esc(player.riskLevel)}">
+                ${esc(t(lang, `riskLevels.${player.riskLevel}`))}
+              </span>
+            </div>
+            <div class="player-meta" style="margin-top:4px;font-size:12px;">
+              ${esc(player.position)} · ${esc(player.club)} · ${esc(player.league)} · ${lang === 'de' ? 'Alter' : 'Age'} ${player.age}
+            </div>
+          </div>
+        </div>
+
+        <div class="dossier-actions">
+          <button class="btn ${dossierUi.syncing ? '' : 'btn-emerald'}" data-action="sync-player" data-id="${esc(player.id)}" ${dossierUi.syncing ? 'disabled' : ''}>
+            ↻ ${esc(dossierUi.syncing ? t(lang, 'dossier.syncing') : t(lang, 'dossier.syncBtn'))}
+          </button>
+          <button class="btn" data-action="toggle-track" data-id="${esc(player.id)}">
+            ${player.tracked ? '★ ' + esc(t(lang, 'dossier.trackingBtn')) : '☆ ' + esc(t(lang, 'dossier.trackBtn'))}
+          </button>
+          <button class="btn" data-action="open-add-source">
+            + ${esc(t(lang, 'dossier.addSourceBtn'))}
+          </button>
+          <button class="btn" data-action="compare-with" data-id="${esc(player.id)}">
+            ⇄ ${esc(t(lang, 'dossier.compareBtn'))}
+          </button>
+        </div>
+      </div>
+
+      <div class="dossier-meta-strip">
+        <div class="meta-strip-left">
+          <span class="pill pill-${esc(player.freshness)}">
+            ${esc(t(lang, `freshness.${player.freshness}`))} · ${esc(player.lastSyncedLabel[lang])}
+          </span>
+          <span class="pill">
+            ${srcTotal} ${esc(t(lang, 'directory.sources'))}: ${player.sourcesBreakdown.youtube} YouTube · ${player.sourcesBreakdown.press} Press · ${player.sourcesBreakdown.pk} PK
+          </span>
+          <span class="pill pill-sky">
+            ${esc(t(lang, 'dossier.confidenceLabel'))}: ${esc(t(lang, `confidenceLevels.${player.confidence}`))}
+          </span>
+        </div>
+
+        <div class="timeframe-switch">
+          <button class="timeframe-btn ${dossierUi.timeframe === 'all' ? 'active' : ''}" data-action="set-timeframe" data-val="all">
+            ${esc(t(lang, 'dossier.timeframeAll'))}
+          </button>
+          <button class="timeframe-btn ${dossierUi.timeframe === '12m' ? 'active' : ''}" data-action="set-timeframe" data-val="12m">
+            ${esc(t(lang, 'dossier.timeframe12m'))}
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <section class="verdict-grid">
+      <div class="panel panel-pad">
+        <div class="mono-label">${esc(t(lang, 'dossier.execSummary'))}</div>
+        <p class="verdict-text">${esc(player.executiveSummary[lang])}</p>
+
+        <div class="confidence-grid">
+          <div class="confidence-box">
+            <div class="mono-label">${esc(t(lang, 'dossier.confidenceLabel'))}</div>
+            <div style="font-family:var(--font-mono);font-size:16px;font-weight:700;margin-top:4px;color:var(--accent-emerald);">
+              ${esc(t(lang, `confidenceLevels.${player.confidence}`))}
+            </div>
+          </div>
+          <div class="confidence-box">
+            <div class="mono-label">${esc(t(lang, 'dossier.sampleBreakdown'))}</div>
+            <div style="font-family:var(--font-mono);font-size:14px;font-weight:600;margin-top:5px;">
+              ${player.sourcesBreakdown.youtube} YT · ${player.sourcesBreakdown.press} Press · ${player.sourcesBreakdown.pk} PK
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="flags-stack">
+        <div class="flag-card green">
+          <div class="mono-label" style="color:var(--accent-emerald)">${esc(t(lang, 'dossier.greenFlags'))}</div>
+          <ul class="flag-list">
+            ${player.greenFlags[lang].map((f) => `<li>${esc(f)}</li>`).join('')}
+          </ul>
+        </div>
+        <div class="flag-card red">
+          <div class="mono-label" style="color:var(--accent-coral)">${esc(t(lang, 'dossier.redFlags'))}</div>
+          <ul class="flag-list">
+            ${player.redFlags[lang].map((f) => `<li>${esc(f)}</li>`).join('')}
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="analytics-grid">
+      <div class="panel panel-pad">
+        <div class="section-header" style="margin-bottom:4px;">
+          <div>
+            <h2 class="section-title">${esc(t(lang, 'dossier.traitsTitle'))}</h2>
+            <p class="section-sub">${esc(t(lang, 'dossier.traitsHint'))}</p>
+          </div>
+          ${
+            dossierUi.traitFilter
+              ? `<button class="btn" style="padding:4px 8px;font-size:11px;" data-action="filter-trait" data-trait="">${esc(t(lang, 'dossier.clearTraitFilter'))}</button>`
+              : ''
+          }
+        </div>
+        <div class="trait-bar-list">
+          ${TRAIT_META.map((tr) => {
+            const val = player.traits[tr.key];
+            const isSel = dossierUi.traitFilter === tr.key;
+            return `
+              <button class="trait-bar-item ${isSel ? 'selected' : ''}" data-action="filter-trait" data-trait="${tr.key}">
+                <div class="trait-bar-head">
+                  <span class="trait-bar-name">
+                    <span class="trait-square" style="background:${tr.color}"></span>
+                    <span>${esc(t(lang, `traits.${tr.key}`))}</span>
+                  </span>
+                  <span class="trait-bar-score" style="color:${tr.color}">${val}/100</span>
+                </div>
+                <div class="bar-track">
+                  <div class="bar-fill" style="width:${val}%;background:${tr.color}"></div>
+                </div>
+              </button>
+            `;
+          }).join('')}
+        </div>
+      </div>
+
+      <div class="panel panel-pad">
+        <div class="mono-label">${esc(t(lang, 'dossier.radarTitle'))}</div>
+        <div class="radar-wrap">
+          ${renderRadarSvg(player, lang)}
+        </div>
+      </div>
+    </section>
+
+    <section class="telemetry-grid">
+      <div class="panel panel-pad">
+        <h2 class="section-title">${esc(t(lang, 'dossier.lexiconTitle'))}</h2>
+        <p class="section-sub">${esc(t(lang, 'dossier.lexiconSub'))}</p>
+
+        <div style="margin-top:16px;">
+          <div class="mono-label">${esc(t(lang, 'dossier.weVsI'))}</div>
+          <div class="ratio-bar">
+            <div class="ratio-we" style="width:${player.lexicon.weRatio}%"></div>
+            <div class="ratio-i" style="width:${player.lexicon.iRatio}%"></div>
+          </div>
+          <div class="ratio-legend">
+            <span style="color:var(--accent-sky)">${lang === 'de' ? 'WIR / TEAM' : 'WE / COLLECTIVE'}: ${player.lexicon.weRatio}%</span>
+            <span style="color:var(--accent-amber)">${lang === 'de' ? 'ICH / EGO' : 'I / INDIVIDUAL'}: ${player.lexicon.iRatio}%</span>
+          </div>
+        </div>
+
+        <div class="metric-pair">
+          <div class="metric-tile">
+            <div class="mono-label">${esc(t(lang, 'dossier.accountability'))}</div>
+            <div class="metric-tile-val" style="color:var(--accent-violet)">${player.lexicon.accountabilityIndex}<span style="font-size:12px;color:var(--text-muted)">/100</span></div>
+            <div class="metric-tile-desc">${esc(t(lang, 'dossier.accountabilityDesc'))}</div>
+          </div>
+          <div class="metric-tile">
+            <div class="mono-label">${esc(t(lang, 'dossier.directness'))}</div>
+            <div class="metric-tile-val" style="color:var(--accent-canary)">${player.lexicon.directnessIndex}<span style="font-size:12px;color:var(--text-muted)">/100</span></div>
+            <div class="metric-tile-desc">${esc(t(lang, 'dossier.directnessDesc'))}</div>
+          </div>
+        </div>
+
+        <div style="margin-top:16px;">
+          <div class="mono-label">${esc(t(lang, 'dossier.signaturePhrases'))}</div>
+          <div class="marker-chips">
+            ${player.lexicon.markers[lang].map((m) => `<span class="marker-chip">${esc(m)}</span>`).join('')}
+          </div>
+        </div>
+      </div>
+
+      <div class="panel panel-pad">
+        <h2 class="section-title">${esc(t(lang, 'dossier.contextTitle'))}</h2>
+        <p class="section-sub">${esc(t(lang, 'dossier.contextSub'))}</p>
+        ${renderContextBars(player.contextEmotionality, lang)}
+      </div>
+    </section>
+
+    <section class="panel panel-pad incident-section">
+      <div class="section-header" style="margin-bottom:0;">
+        <div>
+          <h2 class="section-title">${esc(t(lang, 'dossier.incidentTitle'))}</h2>
+          <p class="section-sub">${esc(t(lang, 'dossier.incidentSub'))}</p>
+        </div>
+        <span class="pill pill-${esc(player.riskLevel)}">${esc(t(lang, 'dossier.riskLabel'))}: ${esc(t(lang, `riskLevels.${player.riskLevel}`))}</span>
+      </div>
+
+      ${
+        player.incidents.length
+          ? `
+        <div class="incident-list">
+          ${player.incidents
+            .map(
+              (inc) => `
+            <div class="incident-item">
+              <div class="incident-date">${esc(inc.date)}</div>
+              <div>
+                <div class="incident-title">
+                  <span>${esc(inc.title[lang])}</span>
+                  <span class="pill pill-${esc(inc.severity)}">${esc(inc.severity.toUpperCase())}</span>
+                </div>
+                <p class="incident-desc">${esc(inc.summary[lang])}</p>
+              </div>
+              <a class="btn" style="padding:5px 10px;font-size:11px;" href="${esc(inc.url)}" target="_blank" rel="noopener noreferrer">
+                ${esc(inc.sourceLabel)} ↗
+              </a>
+            </div>
+          `
+            )
+            .join('')}
+        </div>
+      `
+          : `<p style="margin-top:12px;font-size:13px;color:var(--accent-emerald);">✓ ${esc(t(lang, 'dossier.noIncidents'))}</p>`
+      }
+    </section>
+
+    <section class="panel panel-pad" id="evidence-locker">
+      <div class="section-header" style="margin-bottom:0;">
+        <div>
+          <h2 class="section-title">${esc(t(lang, 'dossier.evidenceTitle'))} (${filteredEvidence.length})</h2>
+          <p class="section-sub">${esc(t(lang, 'dossier.evidenceSub'))}</p>
+        </div>
+        <button class="btn" data-action="open-add-source">+ ${esc(t(lang, 'dossier.addSourceBtn'))}</button>
+      </div>
+
+      <div class="evidence-toolbar">
+        <div class="filter-tags" style="margin-top:0;">
+          ${[
+            ['all', t(lang, 'dossier.filterAllSources')],
+            ['youtube', t(lang, 'dossier.filterYoutube')],
+            ['press', t(lang, 'dossier.filterPress')],
+            ['pk', t(lang, 'dossier.filterPk')],
+          ]
+            .map(
+              ([val, lbl]) => `
+            <button class="filter-tag ${dossierUi.sourceFilter === val ? 'active' : ''}" data-action="filter-source" data-val="${val}">
+              ${esc(lbl)}
+            </button>
+          `
+            )
+            .join('')}
+        </div>
+
+        ${
+          dossierUi.traitFilter
+            ? `<span class="pill pill-canary">FILTER: ${esc(t(lang, `traits.${dossierUi.traitFilter}`))} <button style="margin-left:4px;color:inherit;" data-action="filter-trait" data-trait="">✕</button></span>`
+            : ''
+        }
+      </div>
+
+      <div class="evidence-list">
+        ${
+          filteredEvidence.length
+            ? filteredEvidence
+                .map((ev) => {
+                  const ctxColor =
+                    ev.context === 'win' ? 'low' : ev.context === 'loss' ? 'high' : 'moderate';
+                  const ctxLabelMap = {
+                    en: { win: 'WIN', loss: 'LOSS', pressure: 'PRESSURE' },
+                    de: { win: 'SIEG', loss: 'NIEDERLAGE', pressure: 'DRUCK' },
+                  };
+                  const ctxLabel = (ctxLabelMap[lang] || ctxLabelMap.en)[ev.context] || ev.context.toUpperCase();
+                  const tsLabel = lang === 'de' && ev.timestamp === 'ARTICLE' ? 'ARTIKEL' : ev.timestamp;
+                  const mainQuote = lang === 'en' ? ev.quoteTranslated || ev.quoteOriginal : ev.quoteOriginal;
+                  const altQuote = lang === 'en' && ev.quoteTranslated ? ev.quoteOriginal : null;
+                  return `
+                <article class="evidence-card">
+                  <div class="evidence-head">
+                    <div class="evidence-source-meta">
+                      <span class="pill ${ev.sourceType === 'youtube' ? 'pill-high' : ev.sourceType === 'pk' ? 'pill-sky' : ''}">
+                        ${esc(ev.sourceType.toUpperCase())} · ${esc(tsLabel)}
+                      </span>
+                      <strong style="font-size:13px;">${esc(ev.outlet)}</strong>
+                      <span style="font-size:12px;color:var(--text-muted)">${esc(ev.title)}</span>
+                    </div>
+                    <div style="display:flex;align-items:center;gap:8px;">
+                      <span class="pill pill-${ctxColor}">${esc(ctxLabel)}</span>
+                      <span class="mono-label">${esc(ev.date)}</span>
+                    </div>
+                  </div>
+
+                  <blockquote class="evidence-quote">${esc(mainQuote)}</blockquote>
+                  ${altQuote ? `<div class="evidence-quote-alt">${esc(t(lang, 'dossier.showOriginal'))}: ${esc(altQuote)}</div>` : ''}
+
+                  <div class="evidence-footer">
+                    <div style="display:flex;flex-direction:column;gap:6px;">
+                      <div class="evidence-signal">↳ ${esc(ev.signalNote[lang])}</div>
+                      <div style="display:flex;flex-wrap:wrap;gap:5px;">
+                        ${ev.traits
+                          .map((tk) => {
+                            const meta = TRAIT_META.find((m) => m.key === tk);
+                            return `<span class="trait-micro"><span class="trait-square" style="background:${meta?.color || '#fff'}"></span><span>${esc(t(lang, `traits.${tk}`))}</span></span>`;
+                          })
+                          .join('')}
+                      </div>
+                    </div>
+                    <a class="btn" style="padding:5px 10px;font-size:11.5px;" href="${esc(ev.url)}" target="_blank" rel="noopener noreferrer">
+                      ${esc(t(lang, 'dossier.openSource'))} ↗
+                    </a>
+                  </div>
+                </article>
+              `;
+                })
+                .join('')
+            : `<p style="color:var(--text-muted);font-size:13px;padding:12px 0;">${lang === 'de' ? 'Keine Belege für diesen Filter.' : 'No evidence entries match the active filters.'}</p>`
+        }
+      </div>
+    </section>
+  `;
+}
+
+export function renderCompare(state) {
+  const { lang, players, compareIds } = state;
+  const playerA = players.find((p) => p.id === compareIds[0]) || players[0];
+  const playerB = players.find((p) => p.id === compareIds[1]) || players[1] || players[0];
+
+  const calmer = playerA.traits.composure >= playerB.traits.composure ? playerA : playerB;
+  const bolder = playerA.traits.courage >= playerB.traits.courage ? playerA : playerB;
+  const riskier = playerA.traits.volatility >= playerB.traits.volatility ? playerA : playerB;
+
+  const fitText =
+    lang === 'de'
+      ? `${calmer.name} bietet die stabilere Gelassenheit unter Druck (${calmer.traits.composure}/100) und das ruhigere Medienprofil. ${bolder.name} zeigt die stärkeren Durchsetzungs-Signale (${bolder.traits.courage}/100). Im Risikovergleich erfordert ${riskier.name} (Impulsivität ${riskier.traits.volatility}/100) deutlich klarere kommunikative Leitplanken im Vereinsumfeld.`
+      : `${calmer.name} delivers steadier composure under pressure (${calmer.traits.composure}/100) and a cleaner media footprint. ${bolder.name} leads in assertiveness & courage indicators (${bolder.traits.courage}/100). From a due-diligence perspective, ${riskier.name} (volatility ${riskier.traits.volatility}/100) requires tighter communication guardrails in high-scrutiny dressing rooms.`;
+
+  return `
+    <div class="section-header" style="margin-bottom:18px;">
+      <div>
+        <h1 class="section-title" style="font-size:22px;">${esc(t(lang, 'compare.title'))}</h1>
+        <p class="section-sub">${esc(t(lang, 'compare.subtitle'))}</p>
+      </div>
+    </div>
+
+    <div class="compare-selectors">
+      <div class="select-box" style="border-top:2px solid var(--accent-emerald)">
+        <div class="mono-label" style="color:var(--accent-emerald)">${esc(t(lang, 'compare.playerA'))}</div>
+        <select class="select-input" data-action="compare-select" data-slot="0">
+          ${players.map((p) => `<option value="${esc(p.id)}" ${p.id === playerA.id ? 'selected' : ''}>${esc(p.name)} (${esc(p.position)} · ${esc(p.club)})</option>`).join('')}
+        </select>
+      </div>
+      <div class="compare-vs">VS</div>
+      <div class="select-box" style="border-top:2px solid var(--accent-canary)">
+        <div class="mono-label" style="color:var(--accent-canary)">${esc(t(lang, 'compare.playerB'))}</div>
+        <select class="select-input" data-action="compare-select" data-slot="1">
+          ${players.map((p) => `<option value="${esc(p.id)}" ${p.id === playerB.id ? 'selected' : ''}>${esc(p.name)} (${esc(p.position)} · ${esc(p.club)})</option>`).join('')}
+        </select>
+      </div>
+    </div>
+
+    <div class="compare-grid">
+      <div class="panel panel-pad">
+        <div class="mono-label">${esc(t(lang, 'compare.overlayTitle'))}</div>
+        <div class="radar-wrap">
+          ${renderRadarSvg(playerA, lang, playerB)}
+          <div class="legend-row">
+            <span class="legend-item"><span class="legend-swatch" style="background:var(--accent-emerald)"></span>${esc(playerA.name)}</span>
+            <span class="legend-item"><span class="legend-swatch" style="background:var(--accent-canary)"></span>${esc(playerB.name)}</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel panel-pad">
+        <div class="mono-label">${esc(t(lang, 'compare.matrixTitle'))}</div>
+        <table class="compare-table">
+          <thead>
+            <tr>
+              <th>${esc(t(lang, 'compare.metric'))}</th>
+              <th style="text-align:right;color:var(--accent-emerald)">${esc(playerA.name)}</th>
+              <th style="text-align:right;color:var(--accent-canary)">${esc(playerB.name)}</th>
+              <th style="text-align:right">${esc(t(lang, 'compare.delta'))}</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${TRAIT_META.map((tr) => {
+              const a = playerA.traits[tr.key];
+              const b = playerB.traits[tr.key];
+              const diff = a - b;
+              const diffStr = diff > 0 ? `+${diff}` : `${diff}`;
+              return `
+                <tr>
+                  <td>
+                    <span style="display:inline-flex;align-items:center;gap:7px;">
+                      <span class="trait-square" style="background:${tr.color}"></span>
+                      <span>${esc(t(lang, `traits.${tr.key}`))}</span>
+                    </span>
+                  </td>
+                  <td class="num">${a}</td>
+                  <td class="num">${b}</td>
+                  <td class="num" style="color:${diff === 0 ? 'var(--text-muted)' : diff > 0 ? 'var(--accent-emerald)' : 'var(--accent-canary)'}">${diffStr}</td>
+                </tr>
+              `;
+            }).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="telemetry-grid">
+      <div class="panel panel-pad">
+        <div class="mono-label">${esc(t(lang, 'compare.fitTitle'))}</div>
+        <p class="verdict-text">${esc(fitText)}</p>
+      </div>
+      <div class="panel panel-pad">
+        <div class="mono-label">${esc(t(lang, 'compare.lexiconCompare'))}</div>
+        <table class="compare-table">
+          <tbody>
+            <tr>
+              <td>${esc(t(lang, 'compare.weRatio'))}</td>
+              <td class="num" style="color:var(--accent-emerald)">${playerA.lexicon.weRatio}%</td>
+              <td class="num" style="color:var(--accent-canary)">${playerB.lexicon.weRatio}%</td>
+            </tr>
+            <tr>
+              <td>${esc(t(lang, 'compare.lossVolatility'))}</td>
+              <td class="num">${playerA.contextEmotionality.loss.intensity}/100</td>
+              <td class="num">${playerB.contextEmotionality.loss.intensity}/100</td>
+            </tr>
+            <tr>
+              <td>${esc(t(lang, 'compare.mediaRisk'))}</td>
+              <td class="num">${esc(t(lang, `riskLevels.${playerA.riskLevel}`))}</td>
+              <td class="num">${esc(t(lang, `riskLevels.${playerB.riskLevel}`))}</td>
+            </tr>
+            <tr>
+              <td>${esc(t(lang, 'compare.sampleSize'))}</td>
+              <td class="num">${totalSources(playerA)}</td>
+              <td class="num">${totalSources(playerB)}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+export function renderModals(state) {
+  const { lang, modal, players, cmdQuery } = state;
+  if (!modal) return '';
+
+  if (modal === 'add-source') {
+    return `
+      <div class="modal-backdrop" data-action="close-modal-backdrop">
+        <div class="modal-card">
+          <div class="modal-header">
+            <h3 class="section-title">${esc(t(lang, 'modal.addSourceTitle'))}</h3>
+            <p class="section-sub">${esc(t(lang, 'modal.addSourceSub'))}</p>
+          </div>
+          <form id="add-source-form">
+            <div class="modal-body">
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+                <div class="form-field">
+                  <label class="mono-label">${esc(t(lang, 'modal.sourceType'))}</label>
+                  <select class="form-select" name="sourceType">
+                    <option value="youtube">YouTube Interview</option>
+                    <option value="press">Press / Article</option>
+                    <option value="pk">Press Conference</option>
+                  </select>
+                </div>
+                <div class="form-field">
+                  <label class="mono-label">${esc(t(lang, 'modal.matchContext'))}</label>
+                  <select class="form-select" name="context">
+                    <option value="loss">${esc(t(lang, 'dossier.ctxLoss'))}</option>
+                    <option value="win">${esc(t(lang, 'dossier.ctxWin'))}</option>
+                    <option value="pressure">${esc(t(lang, 'dossier.ctxPressure'))}</option>
+                  </select>
+                </div>
+              </div>
+              <div class="form-field">
+                <label class="mono-label">${esc(t(lang, 'modal.sourceTitle'))}</label>
+                <input class="form-input" name="title" required placeholder="${esc(t(lang, 'modal.sourceTitlePlaceholder'))}" />
+              </div>
+              <div class="form-field">
+                <label class="mono-label">${esc(t(lang, 'modal.sourceUrl'))}</label>
+                <input class="form-input" name="url" type="url" required placeholder="${esc(t(lang, 'modal.sourceUrlPlaceholder'))}" />
+              </div>
+              <div class="form-field">
+                <label class="mono-label">${esc(t(lang, 'modal.quoteLabel'))}</label>
+                <textarea class="form-textarea" name="quote" rows="3" placeholder="${esc(t(lang, 'modal.quotePlaceholder'))}"></textarea>
+              </div>
+            </div>
+            <div class="modal-footer">
+              <button type="button" class="btn btn-ghost" data-action="close-modal">${esc(t(lang, 'modal.cancel'))}</button>
+              <button type="submit" class="btn btn-primary">${esc(t(lang, 'modal.submit'))}</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    `;
+  }
+
+  if (modal === 'cmd') {
+    const q = cmdQuery.trim().toLowerCase();
+    const matched = players.filter(
+      (p) => !q || p.name.toLowerCase().includes(q) || p.club.toLowerCase().includes(q)
+    );
+
+    return `
+      <div class="modal-backdrop" data-action="close-modal-backdrop">
+        <div class="modal-card">
+          <div class="cmd-input-wrap">
+            ${ICONS.search}
+            <input
+              type="text"
+              id="cmd-input"
+              class="cmd-input"
+              value="${esc(cmdQuery)}"
+              placeholder="${esc(t(lang, 'modal.cmdPlaceholder'))}"
+              autocomplete="off"
+            />
+            <span class="kbd">ESC</span>
+          </div>
+          <div class="cmd-results">
+            ${
+              cmdQuery.trim()
+                ? `
+              <button class="cmd-item" style="color:var(--accent-canary);" data-action="quick-scan" data-name="${esc(cmdQuery.trim())}">
+                <span>⚡ ${esc(t(lang, 'modal.cmdScanNew'))} "<strong>${esc(cmdQuery.trim())}</strong>"</span>
+                <span class="kbd">ENTER</span>
+              </button>
+            `
+                : ''
+            }
+            <div class="cmd-group-label">${esc(t(lang, 'modal.cmdPlayers'))}</div>
+            ${matched
+              .map(
+                (p) => `
+              <button class="cmd-item" data-action="open-player" data-id="${esc(p.id)}">
+                <span style="display:flex;align-items:center;gap:8px;">
+                  <span class="status-dot ${esc(p.riskLevel)}"></span>
+                  <span>${esc(p.name)}</span>
+                  <span style="font-size:11px;color:var(--text-muted)">${esc(p.club)}</span>
+                </span>
+                <span class="mono-label">${esc(p.position)}</span>
+              </button>
+            `
+              )
+              .join('')}
+          </div>
+          <div class="modal-footer" style="justify-content:space-between;padding:8px 14px;">
+            <span class="mono-label">${esc(t(lang, 'modal.cmdHint'))}</span>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  return '';
+}
