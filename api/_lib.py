@@ -7,7 +7,12 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 
-DEFAULT_OPENROUTER_MODEL = os.environ.get("OPENROUTER_MODEL", "google/gemini-2.5-flash")
+DEFAULT_OPENROUTER_MODEL = os.environ.get("OPENROUTER_MODEL", "google/gemini-3.8-flash")
+FALLBACK_OPENROUTER_MODELS = [
+    "google/gemini-3.8-flash",
+    "google/gemini-3.5-flash-lite",
+    "openai/gpt-5-mini",
+]
 FRESHNESS_STALE_DAYS = 14
 
 
@@ -329,54 +334,72 @@ REQUIRED JSON SCHEMA:
 }"""
 
 
-def call_openrouter(messages: list[dict], max_tokens: int = 3200) -> tuple[dict | None, str | None]:
+def call_openrouter(messages: list[dict], max_tokens: int = 6000) -> tuple[dict | None, str | None]:
     api_key = os.environ.get("OPENROUTER_API_KEY", "").strip()
     if not api_key:
         return None, "OPENROUTER_API_KEY is not configured in environment variables."
 
-    payload = {
-        "model": DEFAULT_OPENROUTER_MODEL,
-        "messages": messages,
-        "temperature": 0.25,
-        "max_tokens": max_tokens,
-        "response_format": {"type": "json_object"},
-    }
+    models_to_try = [DEFAULT_OPENROUTER_MODEL] + [
+        m for m in FALLBACK_OPENROUTER_MODELS if m != DEFAULT_OPENROUTER_MODEL
+    ]
+
     headers = {
         "Authorization": f"Bearer {api_key}",
         "HTTP-Referer": os.environ.get("SITE_URL", "https://pitchsignal.vercel.app"),
         "X-Title": "PitchSignal Behavioral Scouting",
     }
 
-    status, data = http_json_request(
-        "https://openrouter.ai/api/v1/chat/completions",
-        method="POST",
-        headers=headers,
-        body=payload,
-        timeout=50,
-    )
+    last_err = "OpenRouter request failed."
+    for model_slug in models_to_try:
+        payload = {
+            "model": model_slug,
+            "messages": messages,
+            "temperature": 0.25,
+            "max_tokens": max_tokens,
+            "reasoning": {"effort": "low"},
+            "response_format": {"type": "json_object"},
+        }
 
-    if status != 200:
-        err_msg = ""
-        if isinstance(data, dict):
-            err_obj = data.get("error")
-            if isinstance(err_obj, dict):
-                err_msg = err_obj.get("message", "")
-            elif isinstance(err_obj, str):
-                err_msg = err_obj
-        if status in (401, 403):
-            return None, (
-                f"OpenRouter authentication error ({status}): {err_msg or 'Invalid key'}. "
-                "Note: Make sure OPENROUTER_API_KEY is a standard API Key (not a Provisioning/Management Key)."
-            )
-        return None, f"OpenRouter API error ({status}): {err_msg or str(data)[:220]}"
+        status, data = http_json_request(
+            "https://openrouter.ai/api/v1/chat/completions",
+            method="POST",
+            headers=headers,
+            body=payload,
+            timeout=50,
+        )
 
-    try:
-        content = data["choices"][0]["message"]["content"]
-        # Strip accidental markdown code fences if a model emits them
-        cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", content.strip(), flags=re.IGNORECASE)
-        return json.loads(cleaned), None
-    except Exception as e:
-        return None, f"Failed to parse OpenRouter JSON output: {e}"
+        if status == 404:
+            last_err = f"Model {model_slug} unavailable on OpenRouter (404)."
+            continue
+
+        if status != 200:
+            err_msg = ""
+            if isinstance(data, dict):
+                err_obj = data.get("error")
+                if isinstance(err_obj, dict):
+                    err_msg = err_obj.get("message", "")
+                elif isinstance(err_obj, str):
+                    err_msg = err_obj
+            if status in (401, 403):
+                return None, (
+                    f"OpenRouter authentication error ({status}): {err_msg or 'Invalid key'}. "
+                    "Note: Make sure OPENROUTER_API_KEY is a standard API Key (not a Provisioning/Management Key)."
+                )
+            last_err = f"OpenRouter API error ({status}) on {model_slug}: {err_msg or str(data)[:220]}"
+            continue
+
+        try:
+            content = data["choices"][0]["message"].get("content")
+            if not content:
+                last_err = f"Model {model_slug} returned empty content (finish_reason={data['choices'][0].get('finish_reason')})."
+                continue
+            cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", content.strip(), flags=re.IGNORECASE)
+            return json.loads(cleaned), None
+        except Exception as e:
+            last_err = f"Failed to parse OpenRouter JSON output from {model_slug}: {e}"
+            continue
+
+    return None, last_err
 
 
 def synthesize_dossier(player_name: str, discovered_sources: list[dict], existing_dossier: dict | None = None) -> tuple[dict | None, str | None]:
@@ -570,9 +593,11 @@ class SupabaseStore:
     def _headers(self, prefer: str | None = None) -> dict:
         h = {
             "apikey": self.key,
-            "Authorization": f"Bearer {self.key}",
             "Content-Type": "application/json",
         }
+        # Legacy JWT service_role keys use Bearer; new sb_secret_ keys authenticate via apikey header
+        if not self.key.startswith("sb_secret_"):
+            h["Authorization"] = f"Bearer {self.key}"
         if prefer:
             h["Prefer"] = prefer
         return h

@@ -64,7 +64,7 @@ class handler(BaseHTTPRequestHandler):
                     {"role": "system", "content": "You are a football behavioral analyst. Return strictly valid JSON only."},
                     {"role": "user", "content": prompt},
                 ],
-                max_tokens=700,
+                max_tokens=1800,
             )
             if not err and isinstance(parsed, dict):
                 if parsed.get("timestamp"):

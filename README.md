@@ -18,7 +18,7 @@ Add these in **Vercel Project Settings → Environment Variables** (never commit
 | Variable | Description |
 | --- | --- |
 | `OPENROUTER_API_KEY` | Standard OpenRouter API key (from Keys → Create API Key, **not** a Provisioning/Management key) |
-| `OPENROUTER_MODEL` | Optional model slug (default: `google/gemini-2.5-flash`) |
+| `OPENROUTER_MODEL` | Optional model slug (default: `google/gemini-3.8-flash`) |
 | `TAVILY_API_KEY` | Tavily API key (`tvly-...`) for automated YouTube & press discovery |
 | `SUPABASE_URL` | Supabase project URL (`https://<project-id>.supabase.co`) |
 | `SUPABASE_SERVICE_ROLE_KEY` | Supabase `service_role` / Secret key (`sb_secret_...`) from Project Settings → API Keys |
