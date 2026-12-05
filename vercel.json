@@ -1,4 +1,15 @@
 {
   "cleanUrls": true,
-  "trailingSlash": false
+  "trailingSlash": false,
+  "functions": {
+    "api/analyze.py": {
+      "maxDuration": 60
+    },
+    "api/sync.py": {
+      "maxDuration": 60
+    },
+    "api/add-source.py": {
+      "maxDuration": 30
+    }
+  }
 }

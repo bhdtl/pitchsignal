@@ -17,10 +17,24 @@ import {
   renderSidebar,
   renderTopbar,
 } from './components/views.js';
+import {
+  addCustomSourceLive,
+  analyzePlayerLive,
+  fetchApiHealth,
+  fetchPersistedPlayers,
+  persistTrackToggle,
+  syncPlayerLive,
+} from './services/api.js';
 
 const state = {
   lang: detectInitialLanguage(),
   activeView: 'overview', // overview | directory | dossier | compare
+  apiHealth: {
+    mode: 'prototype',
+    openrouterConfigured: false,
+    tavilyConfigured: false,
+    supabaseConfigured: false,
+  },
   players: structuredClone(INITIAL_PLAYERS),
   alerts: structuredClone(INITIAL_ALERTS),
   selectedPlayerId: 'kevin-behrens',
@@ -45,19 +59,19 @@ const state = {
   },
   modal: null, // null | 'cmd' | 'add-source'
   cmdQuery: '',
-  toast: null,
+  toast: null, // { message, type: 'ok' | 'error' }
 };
 
 let toastTimer = null;
 
-function showToast(message) {
-  state.toast = message;
+function showToast(message, type = 'ok') {
+  state.toast = { message, type };
   render();
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => {
     state.toast = null;
     render();
-  }, 3600);
+  }, type === 'error' ? 5800 : 3800);
 }
 
 function setLang(lang) {
@@ -67,6 +81,15 @@ function setLang(lang) {
   } catch (_) {}
   document.documentElement.lang = lang;
   render();
+}
+
+function upsertPlayerInState(dossier) {
+  const idx = state.players.findIndex((p) => p.id === dossier.id);
+  if (idx >= 0) {
+    state.players[idx] = dossier;
+  } else {
+    state.players.unshift(dossier);
+  }
 }
 
 function openPlayer(id) {
@@ -80,7 +103,7 @@ function openPlayer(id) {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
-function runDiscoveryScan(rawName) {
+async function runDiscoveryScan(rawName) {
   const name = rawName.trim();
   if (!name || state.discovery.scanning) return;
 
@@ -93,6 +116,55 @@ function runDiscoveryScan(rawName) {
   state.discovery.step = 0;
   render();
 
+  // Live Pipeline Mode (Vercel /api/analyze -> Tavily + YouTube Transcripts + OpenRouter + Supabase)
+  if (state.apiHealth.mode === 'live') {
+    const timers = [
+      setTimeout(() => { state.discovery.step = 1; render(); }, 900),
+      setTimeout(() => { state.discovery.step = 2; render(); }, 2800),
+      setTimeout(() => { state.discovery.step = 3; render(); }, 5200),
+    ];
+
+    try {
+      const res = await analyzePlayerLive(name, false);
+      timers.forEach(clearTimeout);
+
+      if (res.ok && res.data?.dossier) {
+        const dossier = res.data.dossier;
+        upsertPlayerInState(dossier);
+        state.discovery.scanning = false;
+        state.discovery.query = '';
+        openPlayer(dossier.id);
+
+        if (res.data.cached) {
+          showToast(
+            state.lang === 'de'
+              ? `Aus Supabase-Cache geladen (${dossier.name}) · 0 API-Credits verbraucht.`
+              : `Loaded fresh dossier from Supabase cache (${dossier.name}) · 0 API credits used.`
+          );
+        } else {
+          showToast(
+            state.lang === 'de'
+              ? `Live-Scan abgeschlossen: ${res.data.discoveredCount || dossier.evidence.length} echte Quellen analysiert.`
+              : `Live scan complete: ${res.data.discoveredCount || dossier.evidence.length} real sources synthesized.`
+          );
+        }
+        return;
+      }
+
+      state.discovery.scanning = false;
+      render();
+      showToast(res.data?.error || 'Live discovery failed. Check Vercel API logs.', 'error');
+      return;
+    } catch (err) {
+      timers.forEach(clearTimeout);
+      state.discovery.scanning = false;
+      render();
+      showToast(`Network error during live scan: ${err.message}`, 'error');
+      return;
+    }
+  }
+
+  // Prototype Simulation Fallback (when running locally without API keys)
   const existing = state.players.find(
     (p) => p.name.toLowerCase() === name.toLowerCase()
   );
@@ -117,13 +189,47 @@ function runDiscoveryScan(rawName) {
   }, 2050);
 }
 
-function syncPlayerDelta(playerId) {
+async function syncPlayerDelta(playerId) {
   const player = state.players.find((p) => p.id === playerId);
   if (!player || state.dossierUi.syncing) return;
 
   state.dossierUi.syncing = true;
   render();
 
+  if (state.apiHealth.mode === 'live') {
+    try {
+      const existingUrls = (player.evidence || []).map((e) => e.url).filter(Boolean);
+      const res = await syncPlayerLive(player.id, player.name, existingUrls);
+      state.dossierUi.syncing = false;
+
+      if (!res.ok) {
+        render();
+        showToast(res.data?.error || 'Delta sync failed.', 'error');
+        return;
+      }
+
+      if (res.data.updated && res.data.dossier) {
+        upsertPlayerInState(res.data.dossier);
+        showToast(
+          state.lang === 'de'
+            ? `Delta-Sync: ${res.data.newSourcesCount} neue Quelle(n) indexiert & eingerechnet.`
+            : `Delta sync: ${res.data.newSourcesCount} new source(s) indexed and merged.`
+        );
+      } else {
+        player.freshness = 'fresh';
+        player.lastSyncedLabel = { en: 'just now', de: 'gerade eben' };
+        showToast(t(state.lang, 'dossier.noDeltaToast'));
+      }
+      return;
+    } catch (err) {
+      state.dossierUi.syncing = false;
+      render();
+      showToast(`Delta sync error: ${err.message}`, 'error');
+      return;
+    }
+  }
+
+  // Prototype fallback
   setTimeout(() => {
     const wasStale = player.freshness === 'stale';
     player.freshness = 'fresh';
@@ -161,11 +267,30 @@ function syncPlayerDelta(playerId) {
   }, 950);
 }
 
+async function bootstrapLiveBackend() {
+  const health = await fetchApiHealth();
+  state.apiHealth = health;
+
+  if (health.supabaseConfigured) {
+    const persisted = await fetchPersistedPlayers();
+    if (persisted.players && persisted.players.length > 0) {
+      // Merge persisted live players at the top, keeping starter demos that aren't yet in DB
+      const persistedIds = new Set(persisted.players.map((p) => p.id));
+      const remainingSeeds = INITIAL_PLAYERS.filter((p) => !persistedIds.has(p.id));
+      state.players = [...persisted.players, ...remainingSeeds];
+      state.selectedPlayerId = state.players[0].id;
+    }
+    if (persisted.alerts && persisted.alerts.length > 0) {
+      state.alerts = persisted.alerts;
+    }
+  }
+  render();
+}
+
 function render() {
   const root = document.getElementById('app');
   if (!root) return;
 
-  // Preserve active input focus + cursor position across re-renders
   const activeEl = document.activeElement;
   const focusId = activeEl && activeEl.id ? activeEl.id : null;
   const selStart = focusId && 'selectionStart' in activeEl ? activeEl.selectionStart : null;
@@ -189,7 +314,7 @@ function render() {
     ${renderModals(state)}
     ${
       state.toast
-        ? `<div class="toast"><span style="color:var(--accent-emerald)">✓</span><span>${state.toast}</span></div>`
+        ? `<div class="toast ${state.toast.type === 'error' ? 'error' : ''}"><span style="color:${state.toast.type === 'error' ? 'var(--accent-coral)' : 'var(--accent-emerald)'}">${state.toast.type === 'error' ? '!' : '✓'}</span><span>${state.toast.message}</span></div>`
         : ''
     }
   `;
@@ -256,6 +381,9 @@ document.addEventListener('click', (e) => {
     if (p) {
       p.tracked = !p.tracked;
       render();
+      if (state.apiHealth.supabaseConfigured) {
+        persistTrackToggle(p.id, p.tracked);
+      }
     }
     return;
   }
@@ -349,7 +477,7 @@ document.addEventListener('change', (e) => {
   }
 });
 
-document.addEventListener('submit', (e) => {
+document.addEventListener('submit', async (e) => {
   if (e.target.id === 'discovery-form') {
     e.preventDefault();
     const input = document.getElementById('discovery-input');
@@ -371,6 +499,41 @@ document.addEventListener('submit', (e) => {
     const url = String(fd.get('url') || '').trim();
     const quote = String(fd.get('quote') || '').trim();
 
+    state.modal = null;
+    render();
+
+    if (state.apiHealth.mode === 'live') {
+      showToast(
+        state.lang === 'de'
+          ? 'Quelle wird extrahiert & mit OpenRouter ausgewertet...'
+          : 'Extracting transcript & analyzing source via OpenRouter...'
+      );
+      try {
+        const res = await addCustomSourceLive({
+          playerId: player.id,
+          playerName: player.name,
+          sourceType,
+          context,
+          title,
+          url,
+          quote,
+        });
+        if (res.ok && res.data?.evidence) {
+          const ev = res.data.evidence;
+          player.sourcesBreakdown[ev.sourceType] = (player.sourcesBreakdown[ev.sourceType] || 0) + 1;
+          player.evidence.unshift(ev);
+          showToast(t(state.lang, 'dossier.customAddedToast'));
+          return;
+        }
+        showToast(res.data?.error || 'Failed to add custom source.', 'error');
+        return;
+      } catch (err) {
+        showToast(`Error adding source: ${err.message}`, 'error');
+        return;
+      }
+    }
+
+    // Prototype fallback
     player.sourcesBreakdown[sourceType] = (player.sourcesBreakdown[sourceType] || 0) + 1;
     player.evidence.unshift({
       id: `ev-custom-${Date.now()}`,
@@ -385,8 +548,8 @@ document.addEventListener('submit', (e) => {
       quoteOriginal:
         quote ||
         (state.lang === 'de'
-          ? 'Manuell hinzugefügte Scouting-Quelle – bereit für OpenRouter-Transkription in Phase 2.'
-          : 'Manually submitted scouting source — queued for live OpenRouter transcript extraction in Phase 2.'),
+          ? 'Manuell hinzugefügte Scouting-Quelle – bereit für OpenRouter-Transkription im Live-Modus.'
+          : 'Manually submitted scouting source — queued for live OpenRouter transcript extraction.'),
       quoteTranslated: quote || null,
       signalNote: {
         en: 'Added manually by scouting staff to refine behavioral profile.',
@@ -395,7 +558,6 @@ document.addEventListener('submit', (e) => {
       url,
     });
 
-    state.modal = null;
     showToast(t(state.lang, 'dossier.customAddedToast'));
   }
 });
@@ -444,3 +606,4 @@ document.addEventListener('keydown', (e) => {
 
 document.documentElement.lang = state.lang;
 render();
+bootstrapLiveBackend();

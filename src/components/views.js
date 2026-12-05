@@ -115,7 +115,7 @@ export function renderSidebar(state) {
 }
 
 export function renderTopbar(state) {
-  const { lang, activeView, players, selectedPlayerId } = state;
+  const { lang, activeView, players, selectedPlayerId, apiHealth } = state;
   const currentPlayer = players.find((p) => p.id === selectedPlayerId) || players[0];
 
   let trail = '';
@@ -126,6 +126,13 @@ export function renderTopbar(state) {
     trail = `DOSSIER / ${currentPlayer.name.toUpperCase()}`;
   }
 
+  const statusText =
+    apiHealth?.mode === 'live'
+      ? apiHealth.supabaseConfigured
+        ? 'OPENROUTER + SUPABASE · LIVE'
+        : 'OPENROUTER · LIVE'
+      : t(lang, 'nav.pipelineStatus');
+
   return `
     <header class="topbar">
       <div class="breadcrumb">
@@ -134,9 +141,9 @@ export function renderTopbar(state) {
         <span class="breadcrumb-active">${esc(trail)}</span>
       </div>
       <div class="topbar-right">
-        <span class="status-pill">
+        <span class="status-pill ${apiHealth?.mode === 'live' ? 'live' : ''}">
           <span class="pulse"></span>
-          <span>${esc(t(lang, 'nav.pipelineStatus'))}</span>
+          <span>${esc(statusText)}</span>
         </span>
         <div class="lang-toggle">
           <button class="lang-btn ${lang === 'en' ? 'active' : ''}" data-action="set-lang" data-lang="en">EN</button>
@@ -254,8 +261,8 @@ export function renderOverview(state) {
         <button type="button" class="quick-chip" data-action="quick-scan" data-name="Kevin Behrens">Kevin Behrens</button>
         <button type="button" class="quick-chip" data-action="quick-scan" data-name="Nico Schlotterbeck">Nico Schlotterbeck</button>
         <button type="button" class="quick-chip" data-action="quick-scan" data-name="Karim Adeyemi">Karim Adeyemi</button>
-        <button type="button" class="quick-chip" data-action="quick-scan" data-name="Florian Wirtz">Florian Wirtz (Live Sim)</button>
-        <button type="button" class="quick-chip" data-action="quick-scan" data-name="Jude Bellingham">Jude Bellingham (Live Sim)</button>
+        <button type="button" class="quick-chip" data-action="quick-scan" data-name="Florian Wirtz">Florian Wirtz</button>
+        <button type="button" class="quick-chip" data-action="quick-scan" data-name="Jude Bellingham">Jude Bellingham</button>
       </div>
 
       ${
