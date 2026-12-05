@@ -1,8 +1,4 @@
-import {
-  INITIAL_ALERTS,
-  INITIAL_PLAYERS,
-  generateSimulatedPlayer,
-} from './data/players.js';
+import { generateSimulatedPlayer } from './data/players.js';
 import {
   STORAGE_LANG_KEY,
   detectInitialLanguage,
@@ -20,6 +16,7 @@ import {
 import {
   addCustomSourceLive,
   analyzePlayerLive,
+  deletePersistedPlayer,
   fetchApiHealth,
   fetchPersistedPlayers,
   persistTrackToggle,
@@ -29,16 +26,17 @@ import {
 const state = {
   lang: detectInitialLanguage(),
   activeView: 'overview', // overview | directory | dossier | compare
+  loadingInitial: true,
   apiHealth: {
     mode: 'prototype',
     openrouterConfigured: false,
     tavilyConfigured: false,
     supabaseConfigured: false,
   },
-  players: structuredClone(INITIAL_PLAYERS),
-  alerts: structuredClone(INITIAL_ALERTS),
-  selectedPlayerId: 'kevin-behrens',
-  compareIds: ['kevin-behrens', 'nico-schlotterbeck'],
+  players: [],
+  alerts: [],
+  selectedPlayerId: null,
+  compareIds: [],
   discovery: {
     query: '',
     scanning: false,
@@ -273,17 +271,17 @@ async function bootstrapLiveBackend() {
 
   if (health.supabaseConfigured) {
     const persisted = await fetchPersistedPlayers();
-    if (persisted.players && persisted.players.length > 0) {
-      // Merge persisted live players at the top, keeping starter demos that aren't yet in DB
-      const persistedIds = new Set(persisted.players.map((p) => p.id));
-      const remainingSeeds = INITIAL_PLAYERS.filter((p) => !persistedIds.has(p.id));
-      state.players = [...persisted.players, ...remainingSeeds];
+    state.players = persisted.players || [];
+    state.alerts = persisted.alerts || [];
+    if (state.players.length > 0) {
       state.selectedPlayerId = state.players[0].id;
-    }
-    if (persisted.alerts && persisted.alerts.length > 0) {
-      state.alerts = persisted.alerts;
+      state.compareIds = [
+        state.players[0].id,
+        state.players[1]?.id || state.players[0].id,
+      ];
     }
   }
+  state.loadingInitial = false;
   render();
 }
 
@@ -396,6 +394,26 @@ document.addEventListener('click', (e) => {
     state.activeView = 'compare';
     render();
     window.scrollTo({ top: 0, behavior: 'smooth' });
+    return;
+  }
+
+  if (action === 'delete-player') {
+    e.stopPropagation();
+    const id = actionEl.dataset.id;
+    const target = state.players.find((p) => p.id === id);
+    if (!target) return;
+    state.players = state.players.filter((p) => p.id !== id);
+    state.alerts = state.alerts.filter((a) => a.playerId !== id);
+    state.selectedPlayerId = state.players[0]?.id || null;
+    if (!state.selectedPlayerId) state.activeView = 'overview';
+    if (state.apiHealth.supabaseConfigured) {
+      deletePersistedPlayer(id);
+    }
+    showToast(
+      state.lang === 'de'
+        ? `Profil „${target.name}“ wurde entfernt.`
+        : `Deleted profile "${target.name}".`
+    );
     return;
   }
 

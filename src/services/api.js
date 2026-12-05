@@ -50,6 +50,17 @@ export async function persistTrackToggle(playerId, tracked) {
   }
 }
 
+export async function deletePersistedPlayer(playerId) {
+  try {
+    return await apiRequest('/api/players', {
+      method: 'DELETE',
+      body: JSON.stringify({ playerId }),
+    });
+  } catch (_) {
+    return { ok: false };
+  }
+}
+
 export async function analyzePlayerLive(playerName, forceRefresh = false) {
   return apiRequest('/api/analyze', {
     method: 'POST',

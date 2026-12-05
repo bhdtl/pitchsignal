@@ -80,9 +80,11 @@ export function renderSidebar(state) {
       <div class="sidebar-section">
         <div class="sidebar-label">${esc(t(lang, 'nav.watchlist'))} (${trackedPlayers.length})</div>
         <div class="nav-list">
-          ${trackedPlayers
-            .map(
-              (p) => `
+          ${
+            trackedPlayers.length
+              ? trackedPlayers
+                  .map(
+                    (p) => `
             <button class="watchlist-item ${activeView === 'dossier' && selectedPlayerId === p.id ? 'active' : ''}" data-action="open-player" data-id="${esc(p.id)}">
               <span class="watchlist-left">
                 <span class="status-dot ${esc(p.riskLevel)}"></span>
@@ -91,14 +93,16 @@ export function renderSidebar(state) {
               <span class="mono-label" style="font-size:9.5px">${esc(p.position)}</span>
             </button>
           `
-            )
-            .join('')}
+                  )
+                  .join('')
+              : `<div style="padding:4px 10px;font-family:var(--font-mono);font-size:10.5px;color:var(--text-faint);">${lang === 'de' ? 'Noch keine Spieler beobachtet' : 'No tracked players yet'}</div>`
+          }
         </div>
       </div>
 
       <div class="sidebar-footer">
         ${
-          activeView === 'dossier'
+          activeView === 'dossier' && players.length > 0
             ? `<button class="btn" style="width:100%" data-action="print-brief">${ICONS.print}<span>${esc(t(lang, 'nav.printBrief'))}</span></button>`
             : ''
         }
@@ -122,8 +126,8 @@ export function renderTopbar(state) {
   if (activeView === 'overview') trail = 'OVERVIEW / DISCOVERY';
   else if (activeView === 'directory') trail = 'DIRECTORY / ALL PROFILES';
   else if (activeView === 'compare') trail = 'COMPARE / HEAD-TO-HEAD';
-  else if (activeView === 'dossier' && currentPlayer) {
-    trail = `DOSSIER / ${currentPlayer.name.toUpperCase()}`;
+  else if (activeView === 'dossier') {
+    trail = currentPlayer ? `DOSSIER / ${currentPlayer.name.toUpperCase()}` : 'DOSSIER / EMPTY';
   }
 
   const statusText =
@@ -226,9 +230,14 @@ export function renderPlayerCard(player, lang) {
 }
 
 export function renderOverview(state) {
-  const { lang, players, alerts, discovery } = state;
+  const { lang, players, alerts, discovery, loadingInitial } = state;
   const totalSrc = players.reduce((acc, p) => acc + totalSources(p), 0);
   const scanSteps = t(lang, 'overview.scanSteps');
+
+  const confScoreMap = { high: 92, moderate: 72, low: 45 };
+  const avgConfidence = players.length
+    ? `${Math.round(players.reduce((acc, p) => acc + (confScoreMap[p.confidence] || 70), 0) / players.length)}%`
+    : '—';
 
   return `
     <section class="discovery-hero">
@@ -259,8 +268,8 @@ export function renderOverview(state) {
       <div class="quick-chips">
         <span class="mono-label">${esc(t(lang, 'overview.tryQuick'))}</span>
         <button type="button" class="quick-chip" data-action="quick-scan" data-name="Kevin Behrens">Kevin Behrens</button>
-        <button type="button" class="quick-chip" data-action="quick-scan" data-name="Nico Schlotterbeck">Nico Schlotterbeck</button>
-        <button type="button" class="quick-chip" data-action="quick-scan" data-name="Karim Adeyemi">Karim Adeyemi</button>
+        <button type="button" class="quick-chip" data-action="quick-scan" data-name="Deniz Undav">Deniz Undav</button>
+        <button type="button" class="quick-chip" data-action="quick-scan" data-name="Joshua Kimmich">Joshua Kimmich</button>
         <button type="button" class="quick-chip" data-action="quick-scan" data-name="Florian Wirtz">Florian Wirtz</button>
         <button type="button" class="quick-chip" data-action="quick-scan" data-name="Jude Bellingham">Jude Bellingham</button>
       </div>
@@ -303,7 +312,7 @@ export function renderOverview(state) {
         <div class="mono-label">${esc(t(lang, 'overview.statAlerts'))}</div>
       </div>
       <div class="stat-cell">
-        <div class="stat-value" style="color:var(--accent-emerald)">91%</div>
+        <div class="stat-value" style="color:var(--accent-emerald)">${avgConfidence}</div>
         <div class="mono-label">${esc(t(lang, 'overview.statConfidence'))}</div>
       </div>
     </div>
@@ -315,11 +324,33 @@ export function renderOverview(state) {
             <h2 class="section-title">${esc(t(lang, 'overview.recentTitle'))}</h2>
             <p class="section-sub">${esc(t(lang, 'overview.recentSubtitle'))}</p>
           </div>
-          <button class="btn btn-ghost" data-action="nav" data-view="directory">${esc(t(lang, 'overview.viewAll'))} →</button>
+          ${
+            players.length
+              ? `<button class="btn btn-ghost" data-action="nav" data-view="directory">${esc(t(lang, 'overview.viewAll'))} →</button>`
+              : ''
+          }
         </div>
-        <div class="player-grid" style="grid-template-columns:1fr;">
-          ${players.slice(0, 3).map((p) => renderPlayerCard(p, lang)).join('')}
-        </div>
+        ${
+          loadingInitial
+            ? `<div class="panel panel-pad" style="font-family:var(--font-mono);font-size:12px;color:var(--text-muted);">${lang === 'de' ? 'Lade gespeicherte Dossiers aus Supabase...' : 'Loading indexed dossiers from Supabase...'}</div>`
+            : players.length
+              ? `<div class="player-grid" style="grid-template-columns:1fr;">${players.slice(0, 4).map((p) => renderPlayerCard(p, lang)).join('')}</div>`
+              : `
+            <div class="panel panel-pad" style="padding:32px 22px;text-align:center;">
+              <div class="mono-label" style="color:var(--accent-emerald);margin-bottom:8px;">${lang === 'de' ? 'DATENBANK BEREIT · 0 PROFILIERTE SPIELER' : 'DATABASE READY · 0 PROFILED PLAYERS'}</div>
+              <p style="font-size:13px;color:var(--text-secondary);max-width:440px;margin:0 auto 16px;">
+                ${
+                  lang === 'de'
+                    ? 'Alle Beispiel-Profile wurden entfernt. Starte oben deinen ersten Live-Scan — echte YouTube- & Presse-Quellen werden automatisch analysiert und in Supabase gespeichert.'
+                    : 'All sample profiles have been cleared. Run your first live scan above — real YouTube & press sources will be synthesized and stored in Supabase.'
+                }
+              </p>
+              <button class="btn btn-primary" data-action="quick-scan" data-name="Kevin Behrens">
+                ${lang === 'de' ? 'Ersten Live-Scan testen: Kevin Behrens ↗' : 'Run First Live Scan: Kevin Behrens ↗'}
+              </button>
+            </div>
+          `
+        }
       </div>
 
       <div>
@@ -330,24 +361,40 @@ export function renderOverview(state) {
           </div>
         </div>
         <div class="panel">
-          <div class="alert-list">
-            ${alerts
-              .map(
-                (a) => `
-              <div class="alert-item" data-action="open-player" data-id="${esc(a.playerId)}">
-                <div class="alert-head">
-                  <div class="alert-player">
-                    <span class="status-dot ${esc(a.severity)}"></span>
-                    <span>${esc(a.playerName)}</span>
+          ${
+            alerts.length
+              ? `
+            <div class="alert-list">
+              ${alerts
+                .map(
+                  (a) => `
+                <div class="alert-item" data-action="open-player" data-id="${esc(a.playerId)}">
+                  <div class="alert-head">
+                    <div class="alert-player">
+                      <span class="status-dot ${esc(a.severity)}"></span>
+                      <span>${esc(a.playerName)}</span>
+                    </div>
+                    <span class="pill">${esc(a.source)} · ${esc(a.timeAgo[lang])}</span>
                   </div>
-                  <span class="pill">${esc(a.source)} · ${esc(a.timeAgo[lang])}</span>
+                  <p class="alert-text">${esc(a.text[lang])}</p>
                 </div>
-                <p class="alert-text">${esc(a.text[lang])}</p>
-              </div>
-            `
-              )
-              .join('')}
-          </div>
+              `
+                )
+                .join('')}
+            </div>
+          `
+              : `
+            <div class="panel-pad" style="padding:26px 18px;text-align:center;">
+              <p style="font-size:12.5px;color:var(--text-muted);">
+                ${
+                  lang === 'de'
+                    ? 'Noch keine Watchlist-Signale. Sobald du Spieler scannst oder ein Delta-Sync neue Interviews findet, erscheinen Alerts hier.'
+                    : 'No watchlist alerts yet. Once you scan players or a Delta Sync detects new interviews, signals will appear here.'
+                }
+              </p>
+            </div>
+          `
+          }
         </div>
       </div>
     </div>
@@ -458,7 +505,19 @@ export function renderDirectory(state) {
 export function renderDossier(state) {
   const { lang, players, selectedPlayerId, dossierUi } = state;
   const player = players.find((p) => p.id === selectedPlayerId) || players[0];
-  if (!player) return '';
+  if (!player) {
+    return `
+      <div class="panel panel-pad" style="text-align:center;padding:48px 24px;">
+        <div class="mono-label" style="margin-bottom:8px;">${lang === 'de' ? 'KEIN DOSSIER AUSGEWÄHLT' : 'NO DOSSIER SELECTED'}</div>
+        <p style="font-size:13.5px;color:var(--text-secondary);margin-bottom:18px;">
+          ${lang === 'de' ? 'Scanne zuerst einen Spieler über Discovery, um ein vollständiges Verhaltens-Dossier zu erstellen.' : 'Run a player discovery scan first to generate a full evidence-backed behavioral dossier.'}
+        </p>
+        <button class="btn btn-primary" data-action="nav" data-view="overview">
+          ${lang === 'de' ? 'Zur Spielersuche ↗' : 'Go to Player Discovery ↗'}
+        </button>
+      </div>
+    `;
+  }
 
   const srcTotal = totalSources(player);
   const filteredEvidence = player.evidence.filter((ev) => {
@@ -507,6 +566,9 @@ export function renderDossier(state) {
           </button>
           <button class="btn" data-action="compare-with" data-id="${esc(player.id)}">
             ⇄ ${esc(t(lang, 'dossier.compareBtn'))}
+          </button>
+          <button class="btn btn-ghost" style="color:var(--accent-coral);" data-action="delete-player" data-id="${esc(player.id)}" title="${lang === 'de' ? 'Profil löschen' : 'Delete profile'}">
+            ✕
           </button>
         </div>
       </div>
@@ -795,6 +857,19 @@ export function renderDossier(state) {
 
 export function renderCompare(state) {
   const { lang, players, compareIds } = state;
+  if (players.length < 2) {
+    return `
+      <div class="panel panel-pad" style="text-align:center;padding:48px 24px;">
+        <div class="mono-label" style="margin-bottom:8px;">${lang === 'de' ? 'MINDESTENS 2 SPIELER ERFORDERLICH' : 'AT LEAST 2 PROFILED PLAYERS REQUIRED'}</div>
+        <p style="font-size:13.5px;color:var(--text-secondary);margin-bottom:18px;">
+          ${lang === 'de' ? 'Scanne mindestens zwei Spieler über Discovery, um ihre Charakterprofile direkt gegenüberzustellen.' : 'Scan at least two players via Discovery to compare their character fingerprints side-by-side.'}
+        </p>
+        <button class="btn btn-primary" data-action="nav" data-view="overview">
+          ${lang === 'de' ? 'Spieler scannen ↗' : 'Scan Players ↗'}
+        </button>
+      </div>
+    `;
+  }
   const playerA = players.find((p) => p.id === compareIds[0]) || players[0];
   const playerB = players.find((p) => p.id === compareIds[1]) || players[1] || players[0];
 

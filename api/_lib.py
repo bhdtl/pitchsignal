@@ -777,6 +777,17 @@ class SupabaseStore:
         )
         return st in (200, 204)
 
+    def delete_player(self, player_id: str) -> bool:
+        if not self.configured:
+            return False
+        enc = urllib.parse.quote(player_id, safe="")
+        st, _ = http_json_request(
+            f"{self.url}/rest/v1/players?id=eq.{enc}",
+            method="DELETE",
+            headers=self._headers(),
+        )
+        return st in (200, 204)
+
     def add_source(self, player_id: str, ev: dict):
         if not self.configured:
             return
