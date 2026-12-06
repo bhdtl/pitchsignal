@@ -197,12 +197,12 @@ export function classifyPlayerArchetype(player) {
 
   const scores = {
     CMD: affinity([
-      [cou, 92, 1.4],
-      [acc, 90, 1.3],
-      [team, 90, 1.2],
-      [comp, 82, 0.8],
-      [vol, 25, 0.6],
-      [dir, 80, 0.7],
+      [cou, 93, 1.4],
+      [acc, 93, 1.4],
+      [team, 92, 1.2],
+      [dir, 86, 1.1],
+      [comp, 84, 0.8],
+      [vol, 24, 0.5],
     ]),
     ARC: affinity([
       [cou, 84, 1.0],

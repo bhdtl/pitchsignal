@@ -975,53 +975,89 @@ def _clean_scout_prose(text: str) -> str:
     return s.strip()
 
 
-def compute_leadership_profile(traits: dict, context_emotionality: dict, lexicon: dict) -> dict:
-    """Deterministic, reproducible executive Leadership Rating (0-100) + dressing-room tier."""
-    accountability = clamp_score(traits.get("accountability"), 65)
-    courage = clamp_score(traits.get("courage"), 65)
-    team = clamp_score(traits.get("teamOrientation"), 65)
-    composure = clamp_score(traits.get("composure"), 65)
-    media = clamp_score(traits.get("mediaDiscipline"), 65)
-    volatility = clamp_score(traits.get("volatility"), 40)
+def compute_leadership_profile(
+    traits: dict,
+    context_emotionality: dict,
+    lexicon: dict,
+    age: int | float | None = 25,
+) -> dict:
+    """Strictly calibrated executive Leadership Rating (0-100) + dressing-room tier.
+    Reserves CAPTAIN MATERIAL (>=80) for genuine top ~12-15% dressing-room commanders rather than inflating average pros.
+    """
+    accountability = float(clamp_score(traits.get("accountability"), 65))
+    courage = float(clamp_score(traits.get("courage"), 65))
+    team = float(clamp_score(traits.get("teamOrientation"), 65))
+    composure = float(clamp_score(traits.get("composure"), 65))
+    media = float(clamp_score(traits.get("mediaDiscipline"), 65))
+    volatility = float(clamp_score(traits.get("volatility"), 40))
+    directness = float(clamp_score(lexicon.get("directnessIndex"), 68))
+    we_ratio = float(clamp_score(lexicon.get("weRatio"), 35))
+    loss_comp = float(clamp_score((context_emotionality.get("loss") or {}).get("composure"), int(composure)))
+    win_comp = float(clamp_score((context_emotionality.get("win") or {}).get("composure"), int(composure)))
+    try:
+        player_age = float(age if age is not None else 25)
+    except (TypeError, ValueError):
+        player_age = 25.0
+
+    def norm(val: float, floor: float, ceil: float) -> float:
+        return max(0.0, min(100.0, (val - floor) / (ceil - floor) * 100.0))
+
+    vocal_auth = norm(courage, 66.0, 96.0) * 0.50 + norm(directness, 66.0, 92.0) * 0.50
+    accountability_s = norm(accountability, 60.0, 96.0)
+    collective_s = norm(team, 64.0, 96.0) * 0.65 + norm(we_ratio, 15.0, 65.0) * 0.35
+    crisis_s = norm(loss_comp, 46.0, 92.0) * 0.60 + norm(composure, 56.0, 95.0) * 0.40
 
     raw_score = (
-        accountability * 0.28
-        + courage * 0.24
-        + team * 0.22
-        + composure * 0.16
-        + media * 0.10
+        vocal_auth * 0.32
+        + accountability_s * 0.30
+        + collective_s * 0.22
+        + crisis_s * 0.16
     )
-    # Controlled volatility penalty so impulsive profiles don't inflate Captaincy scores
-    if volatility > 65:
-        raw_score -= (volatility - 65) * 0.35
 
-    score = clamp_score(raw_score, 65)
+    # Smart volatility penalty: accountable, team-first fiery leaders (e.g. Kimmich) get a light cut;
+    # low-accountability / ego-driven hotheads lose heavily.
+    if volatility > 48.0:
+        if accountability >= 82.0 and team >= 80.0:
+            raw_score -= min(8.0, (volatility - 48.0) * 0.16)
+        else:
+            raw_score -= min(24.0, (volatility - 48.0) * 0.50)
 
-    if score >= 82:
+    # Quiet pros with low directness rarely command a dressing room vocally
+    if directness < 75.0:
+        raw_score -= (75.0 - directness) * 0.60
+
+    if media < 55.0:
+        raw_score -= min(10.0, (55.0 - media) * 0.35)
+
+    # Dressing-room seniority & experience curve
+    if player_age < 24.0:
+        raw_score -= (24.0 - player_age) * 2.5
+    elif player_age >= 29.0:
+        raw_score += min(4.0, (player_age - 28.0) * 0.7)
+
+    score = max(22, min(95, int(round(raw_score))))
+
+    if score >= 80:
         tier = "captain"
         label = {"en": "CAPTAIN MATERIAL", "de": "KAPITÄNS-KALIBER"}
-    elif score >= 72:
+    elif score >= 66:
         tier = "core"
         label = {"en": "LEADERSHIP CORE", "de": "FÜHRUNGSACHSE"}
-    elif score >= 60:
+    elif score >= 52:
         tier = "emerging"
         label = {"en": "EMERGING VOICE", "de": "WACHSENDE STIMME"}
     else:
         tier = "individual"
         label = {"en": "INDIVIDUAL FOCUS", "de": "EINZELSPIELER-FOKUS"}
 
-    loss_comp = clamp_score((context_emotionality.get("loss") or {}).get("composure"), composure)
-    win_comp = clamp_score((context_emotionality.get("win") or {}).get("composure"), composure)
-    we_ratio = clamp_score(lexicon.get("weRatio"), team)
-
     return {
         "score": score,
         "tier": tier,
         "label": label,
-        "vocalAuthority": clamp_score(round(courage * 0.6 + accountability * 0.4), courage),
-        "crisisStability": loss_comp,
-        "crisisDelta": loss_comp - win_comp,
-        "collectiveAlignment": clamp_score(round(team * 0.65 + we_ratio * 0.35), team),
+        "vocalAuthority": clamp_score(round(vocal_auth), 60),
+        "crisisStability": clamp_score(round(crisis_s), 60),
+        "crisisDelta": int(round(loss_comp - win_comp)),
+        "collectiveAlignment": clamp_score(round(collective_s), 60),
     }
 
 
@@ -1236,7 +1272,12 @@ STRICT INTEGRITY & SUBSTANCE RULES:
 6. COMMONLY KNOWN FULL NAME & LIVE CURRENT-SEASON BIO (CRITICAL):
    - Always output `"fullName"` as the player's **commonly known professional football full name** (2-3 words with proper capitalization, e.g. `"Yann Gboho"`, `"Rodrigo Riquelme"`, `"Florian Wirtz"` — NEVER obscure 4-word legal birth-certificate names like `"Yann-Alexandre Gboho Gnantin"` or `"Rodrigo Riquelme Reche"`).
    - Check `TODAY_DATE`, `CURRENT_SEASON`, and `LIVE_BIO_VERIFICATION_SOURCES` to determine the player's ACTUAL current club, the ACTUAL league that club plays in RIGHT NOW during `CURRENT_SEASON` (accounting for recent promotions, relegations, and transfers), current age as of `TODAY_DATE`, position, and nationality. NEVER rely on stale 2024/2025 training memory when live sources show a transfer or promotion.
-7. ANCHORED TELEMETRY: Use the provided deterministic `CORPUS_TELEMETRY` (`observedWeRatio`) as an anchor when calibrating `lexicon.weRatio`.
+7. STRICT CALIBRATED SCORING (NO SCORE INFLATION): Use the full 0-100 scale honestly like a demanding European chief scout. Do NOT hand out 85+ to every polite player.
+   - 50-65 = standard Bundesliga/Premier League average (normal professional baseline)
+   - 66-77 = clearly above average with solid supporting quotes
+   - 78-86 = top 20% in the league (strong, repeated behavioral evidence)
+   - 87-95 = rare league elite (only with unmistakable, repeated evidence across multiple high-pressure sources)
+   - Use the provided deterministic `CORPUS_TELEMETRY` (`observedWeRatio`) as an anchor when calibrating `lexicon.weRatio`.
 8. FULL BILINGUAL OUTPUT (INCLUDING QUOTES IN BOTH EN & DE):
    - Provide all narrative fields in BOTH English ("en") and German ("de").
    - For every quote: keep `quoteOriginal` in its original language, provide `quoteTranslated` in natural English (or `null` if original is already English), AND provide `quoteTranslatedDe` in natural German (or `null` if original is already German).
@@ -1596,7 +1637,8 @@ def synthesize_dossier(
     gflags = raw.get("greenFlags") or {"en": [], "de": []}
     rflags = raw.get("redFlags") or {"en": [], "de": []}
 
-    leadership = compute_leadership_profile(traits, context_emotionality, lexicon)
+    player_age = int(raw.get("age") or 25)
+    leadership = compute_leadership_profile(traits, context_emotionality, lexicon, age=player_age)
 
     dossier = {
         "id": player_id,
@@ -1605,7 +1647,7 @@ def synthesize_dossier(
         "club": str(raw.get("club") or "Club Verified via Media")[:80],
         "league": str(raw.get("league") or "Professional Football")[:60],
         "position": str(raw.get("position") or "MF")[:6].upper(),
-        "age": int(raw.get("age") or 25),
+        "age": player_age,
         "nationality": str(raw.get("nationality") or "INT")[:4].upper(),
         "simulated": False,
         "live": True,
@@ -1714,6 +1756,7 @@ class SupabaseStore:
             row.get("traits") or {},
             row.get("context_emotionality") or {},
             row.get("lexicon") or {},
+            age=row.get("age"),
         )
         return {
             "id": row["id"],

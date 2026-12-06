@@ -50,33 +50,50 @@ function getLeadership(player) {
     return player.leadership;
   }
   const tr = player.traits || {};
+  const lx = player.lexicon || {};
   const acc = Number(tr.accountability ?? 65);
   const cou = Number(tr.courage ?? 65);
   const team = Number(tr.teamOrientation ?? 65);
   const comp = Number(tr.composure ?? 65);
   const med = Number(tr.mediaDiscipline ?? 65);
   const vol = Number(tr.volatility ?? 40);
-  let raw = acc * 0.28 + cou * 0.24 + team * 0.22 + comp * 0.16 + med * 0.1;
-  if (vol > 65) raw -= (vol - 65) * 0.35;
-  const score = Math.max(0, Math.min(100, Math.round(raw)));
-  const tier = score >= 82 ? 'captain' : score >= 72 ? 'core' : score >= 60 ? 'emerging' : 'individual';
+  const dir = Number(lx.directnessIndex ?? 68);
+  const weRatio = Number(lx.weRatio ?? 35);
+  const lossComp = Number(player.contextEmotionality?.loss?.composure ?? comp);
+  const winComp = Number(player.contextEmotionality?.win?.composure ?? comp);
+  const age = Number(player.age ?? 25);
+
+  const norm = (v, floor, ceil) => Math.max(0, Math.min(100, ((v - floor) / (ceil - floor)) * 100));
+  const vocalAuth = norm(cou, 66, 96) * 0.5 + norm(dir, 66, 92) * 0.5;
+  const accS = norm(acc, 60, 96);
+  const colS = norm(team, 64, 96) * 0.65 + norm(weRatio, 15, 65) * 0.35;
+  const criS = norm(lossComp, 46, 92) * 0.6 + norm(comp, 56, 95) * 0.4;
+
+  let raw = vocalAuth * 0.32 + accS * 0.3 + colS * 0.22 + criS * 0.16;
+  if (vol > 48) {
+    raw -= acc >= 82 && team >= 80 ? Math.min(8, (vol - 48) * 0.16) : Math.min(24, (vol - 48) * 0.5);
+  }
+  if (dir < 75) raw -= (75 - dir) * 0.6;
+  if (med < 55) raw -= Math.min(10, (55 - med) * 0.35);
+  if (age < 24) raw -= (24 - age) * 2.5;
+  else if (age >= 29) raw += Math.min(4, (age - 28) * 0.7);
+
+  const score = Math.max(22, Math.min(95, Math.round(raw)));
+  const tier = score >= 80 ? 'captain' : score >= 66 ? 'core' : score >= 52 ? 'emerging' : 'individual';
   const labels = {
     captain: { en: 'CAPTAIN MATERIAL', de: 'KAPITÄNS-KALIBER' },
     core: { en: 'LEADERSHIP CORE', de: 'FÜHRUNGSACHSE' },
     emerging: { en: 'EMERGING VOICE', de: 'WACHSENDE STIMME' },
     individual: { en: 'INDIVIDUAL FOCUS', de: 'EINZELSPIELER-FOKUS' },
   };
-  const lossComp = Number(player.contextEmotionality?.loss?.composure ?? comp);
-  const winComp = Number(player.contextEmotionality?.win?.composure ?? comp);
-  const weRatio = Number(player.lexicon?.weRatio ?? team);
   return {
     score,
     tier,
     label: labels[tier],
-    vocalAuthority: Math.round(cou * 0.6 + acc * 0.4),
-    crisisStability: lossComp,
-    crisisDelta: lossComp - winComp,
-    collectiveAlignment: Math.round(team * 0.65 + weRatio * 0.35),
+    vocalAuthority: Math.round(vocalAuth),
+    crisisStability: Math.round(criS),
+    crisisDelta: Math.round(lossComp - winComp),
+    collectiveAlignment: Math.round(colS),
   };
 }
 
