@@ -100,3 +100,31 @@ export async function addCustomSourceLive(payload) {
     body: JSON.stringify(payload),
   });
 }
+
+export async function fetchPersistedCoaches() {
+  try {
+    const res = await apiRequest('/api/coaches', { method: 'GET' });
+    if (res.ok && res.data) {
+      return res.data;
+    }
+  } catch (_) {}
+  return { supabaseConfigured: false, coaches: [], tableReady: false };
+}
+
+export async function analyzeCoachLive(coachName, forceRefresh = false) {
+  return apiRequest('/api/analyze-coach', {
+    method: 'POST',
+    body: JSON.stringify({ coachName, forceRefresh }),
+  });
+}
+
+export async function deletePersistedCoach(coachId) {
+  try {
+    return await apiRequest('/api/coaches', {
+      method: 'DELETE',
+      body: JSON.stringify({ coachId }),
+    });
+  } catch (_) {
+    return { ok: false };
+  }
+}

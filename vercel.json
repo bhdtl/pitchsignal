@@ -5,6 +5,9 @@
     "api/analyze.py": {
       "maxDuration": 60
     },
+    "api/analyze-coach.py": {
+      "maxDuration": 60
+    },
     "api/sync.py": {
       "maxDuration": 60
     },

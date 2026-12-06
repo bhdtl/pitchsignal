@@ -6,3 +6,12 @@ export const TRAIT_META = [
   { key: 'accountability', color: '#a78bfa', badgeBg: 'rgba(167, 139, 250, 0.14)', inverted: false },
   { key: 'mediaDiscipline', color: '#e4e4e7', badgeBg: 'rgba(228, 228, 231, 0.12)', inverted: false },
 ];
+
+export const COACH_DIM_META = [
+  { key: 'playerProtection', color: '#3ecf8e' },
+  { key: 'directness', color: '#f59e0b' },
+  { key: 'tacticalStructure', color: '#38bdf8' },
+  { key: 'emotionalIntensity', color: '#f43f5e' },
+  { key: 'crisisComposure', color: '#a78bfa' },
+  { key: 'developmentFocus', color: '#e4e4e7' },
+];

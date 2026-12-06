@@ -1,6 +1,6 @@
-import { TRAIT_META } from '../data/players.js';
+import { COACH_DIM_META, TRAIT_META } from '../data/players.js';
 import { t } from '../i18n/translations.js';
-import { renderContextBars, renderRadarSvg } from './charts.js';
+import { renderCoachRadarSvg, renderContextBars, renderRadarSvg } from './charts.js';
 
 function esc(str) {
   return String(str ?? '')
@@ -85,10 +85,11 @@ const ICONS = {
   plus: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>`,
   swap: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="16 3 21 8 16 13"/><line x1="21" y1="8" x2="9" y2="8"/><polyline points="8 21 3 16 8 11"/><line x1="3" y1="16" x2="15" y2="16"/></svg>`,
   trash: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>`,
+  coach: `<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="14" rx="1"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="18" x2="12" y2="21"/><circle cx="9" cy="10" r="1.5"/><path d="M13 13l3-3m0 0h-2.5m2.5 0v2.5"/></svg>`,
 };
 
 export function renderSidebar(state) {
-  const { lang, activeView, players, selectedPlayerId } = state;
+  const { lang, activeView, players, coaches, selectedPlayerId } = state;
   const trackedPlayers = players.filter((p) => p.tracked);
 
   return `
@@ -128,6 +129,10 @@ export function renderSidebar(state) {
           <button class="nav-item ${activeView === 'dossier' ? 'active' : ''}" data-action="nav" data-view="dossier">
             <span class="nav-item-left">${ICONS.file}<span>${esc(t(lang, 'nav.dossier'))}</span></span>
           </button>
+          <button class="nav-item ${activeView === 'coaches' || activeView === 'coach-dossier' ? 'active' : ''}" data-action="nav" data-view="coaches">
+            <span class="nav-item-left">${ICONS.coach}<span>${esc(t(lang, 'nav.coaches'))}</span></span>
+            <span class="kbd">${(coaches || []).length}</span>
+          </button>
           <button class="nav-item ${activeView === 'compare' ? 'active' : ''}" data-action="nav" data-view="compare">
             <span class="nav-item-left">${ICONS.compare}<span>${esc(t(lang, 'nav.compare'))}</span></span>
           </button>
@@ -159,7 +164,7 @@ export function renderSidebar(state) {
 
       <div class="sidebar-footer">
         ${
-          activeView === 'dossier' && players.length > 0
+          (activeView === 'dossier' && players.length > 0) || (activeView === 'coach-dossier' && (coaches || []).length > 0)
             ? `<button class="btn" style="width:100%" data-action="print-brief">${ICONS.print}<span>${esc(t(lang, 'nav.printBrief'))}</span></button>`
             : ''
         }
@@ -176,14 +181,20 @@ export function renderSidebar(state) {
 }
 
 export function renderTopbar(state) {
-  const { lang, activeView, players, selectedPlayerId, apiHealth } = state;
+  const { lang, activeView, players, coaches, selectedPlayerId, selectedCoachId, apiHealth } = state;
   const currentPlayer = players.find((p) => p.id === selectedPlayerId) || players[0];
+  const currentCoach = (coaches || []).find((c) => c.id === selectedCoachId) || (coaches || [])[0];
 
   let trail = '';
   if (activeView === 'overview') trail = lang === 'de' ? 'ÜBERSICHT / SUCHE' : 'OVERVIEW / SEARCH';
   else if (activeView === 'directory') trail = lang === 'de' ? 'VERZEICHNIS / ALLE SPIELER' : 'DIRECTORY / ALL PLAYERS';
   else if (activeView === 'compare') trail = lang === 'de' ? 'VERGLEICH / DIREKT' : 'COMPARE / HEAD-TO-HEAD';
-  else if (activeView === 'dossier') {
+  else if (activeView === 'coaches') trail = lang === 'de' ? 'TRAINER / PROFILE' : 'COACHES / PROFILES';
+  else if (activeView === 'coach-dossier') {
+    trail = currentCoach
+      ? `${lang === 'de' ? 'TRAINER' : 'COACH'} / ${currentCoach.name.toUpperCase()}`
+      : 'COACH';
+  } else if (activeView === 'dossier') {
     trail = currentPlayer
       ? `${lang === 'de' ? 'DOSSIER' : 'DOSSIER'} / ${currentPlayer.name.toUpperCase()}`
       : 'DOSSIER';
@@ -1322,6 +1333,28 @@ export function renderModals(state) {
             `
               )
               .join('')}
+            ${
+              (state.coaches || []).length
+                ? `
+              <div class="cmd-group-label">${lang === 'de' ? 'TRAINER' : 'COACHES'}</div>
+              ${(state.coaches || [])
+                .filter((c) => !q || c.name.toLowerCase().includes(q) || c.club.toLowerCase().includes(q))
+                .map(
+                  (c) => `
+                <button class="cmd-item" data-action="open-coach" data-id="${esc(c.id)}">
+                  <span style="display:flex;align-items:center;gap:8px;">
+                    <span class="status-dot ${esc(c.riskLevel)}"></span>
+                    <span>${esc(c.name)}</span>
+                    <span style="font-size:11px;color:var(--text-muted)">${esc(c.club)}</span>
+                  </span>
+                  <span class="mono-label">COACH</span>
+                </button>
+              `
+                )
+                .join('')}
+            `
+                : ''
+            }
           </div>
           <div class="modal-footer" style="justify-content:space-between;padding:8px 14px;">
             <span class="mono-label">${esc(t(lang, 'modal.cmdHint'))}</span>
@@ -1332,4 +1365,525 @@ export function renderModals(state) {
   }
 
   return '';
+}
+
+function renderCoachCard(coach, lang) {
+  const dims = coach.dimensions || {};
+  const topDims = [...COACH_DIM_META]
+    .sort((a, b) => (dims[b.key] || 0) - (dims[a.key] || 0))
+    .slice(0, 3);
+  const sb = coach.sourcesBreakdown || { youtube: 0, press: 0, pk: 0 };
+  const srcCount = (sb.youtube || 0) + (sb.press || 0) + (sb.pk || 0);
+
+  return `
+    <article class="player-card">
+      <div class="player-card-top" data-action="open-coach" data-id="${esc(coach.id)}">
+        <div class="player-card-head">
+          <div class="player-id-wrap">
+            <div class="avatar-box" style="border-color:${coach.archetypeColor}66">${esc(coach.initials)}</div>
+            <div>
+              <div class="player-name">${esc(coach.name)}</div>
+              <div class="player-meta">${esc(coach.club)} · ${esc(coach.league)} · ${coach.age}</div>
+            </div>
+          </div>
+          <span class="pill pill-${esc(coach.riskLevel)}">${esc(t(lang, `riskLevels.${coach.riskLevel}`))}</span>
+        </div>
+
+        <div style="margin-top:6px;">
+          <span class="mono-label" style="color:${coach.archetypeColor};font-size:10px;">
+            ● ${esc(coach.archetype[lang])}
+          </span>
+        </div>
+
+        <div class="trait-chip-row">
+          ${topDims
+            .map(
+              (d) => `
+            <span class="trait-micro">
+              <span class="trait-square" style="background:${d.color}"></span>
+              <span>${esc(t(lang, `coachDims.${d.key}`).split(' ')[0])}</span>
+              <strong>${dims[d.key] ?? 0}</strong>
+            </span>
+          `
+            )
+            .join('')}
+        </div>
+      </div>
+
+      <div class="kv-rows">
+        <div class="kv-row">
+          <span class="kv-key">${lang === 'de' ? 'SPIELERSCHUTZ' : 'PLAYER PROTECTION'}</span>
+          <span class="kv-val"><strong style="color:var(--accent-emerald)">${dims.playerProtection ?? 0}/100</strong></span>
+        </div>
+        <div class="kv-row">
+          <span class="kv-key">${lang === 'de' ? 'KRISEN-GELASSENHEIT' : 'CRISIS COMPOSURE'}</span>
+          <span class="kv-val"><strong style="color:var(--accent-sky)">${dims.crisisComposure ?? 0}/100</strong></span>
+        </div>
+        <div class="kv-row">
+          <span class="kv-key">${lang === 'de' ? 'QUELLENBASIS' : 'SOURCES'}</span>
+          <span class="kv-val">${srcCount} ${esc(t(lang, 'directory.sources'))} (${sb.pk || 0} PK · ${sb.youtube || 0} YT · ${sb.press || 0} Press)</span>
+        </div>
+      </div>
+
+      <div class="player-card-actions">
+        <span class="pill pill-${esc(coach.freshness)}" style="font-size:9.5px;padding:2px 6px;">
+          ${esc(t(lang, `freshness.${coach.freshness}`))} · ${esc(coach.lastSyncedLabel[lang])}
+        </span>
+        <button class="btn btn-emerald" style="padding:5px 10px;font-size:11.5px;" data-action="open-coach" data-id="${esc(coach.id)}">
+          ${esc(t(lang, 'overview.openDossier'))} ↗
+        </button>
+      </div>
+    </article>
+  `;
+}
+
+export function renderCoaches(state) {
+  const { lang, coaches, coachDiscovery, coachTableReady } = state;
+  const scanSteps = t(lang, 'overview.scanSteps');
+
+  return `
+    ${
+      coachTableReady === false
+        ? `<div class="simulated-banner" style="margin-bottom:16px;">${esc(t(lang, 'coaches.schemaWarn'))}</div>`
+        : ''
+    }
+
+    <section class="discovery-hero">
+      <div class="hero-eyebrow">
+        <span>◆</span>
+        <span>${esc(t(lang, 'coaches.eyebrow'))}</span>
+      </div>
+      <h1 class="hero-title">${esc(t(lang, 'coaches.heroTitle'))}</h1>
+      <p class="hero-subtitle">${esc(t(lang, 'coaches.heroSubtitle'))}</p>
+
+      <form class="discovery-form" id="coach-discovery-form">
+        <div class="discovery-input-wrap">
+          <span class="discovery-input-icon">${ICONS.search}</span>
+          <input
+            type="text"
+            class="discovery-input"
+            id="coach-discovery-input"
+            value="${esc(coachDiscovery.query)}"
+            placeholder="${esc(t(lang, 'coaches.inputPlaceholder'))}"
+            autocomplete="off"
+          />
+        </div>
+        <button type="submit" class="btn btn-primary" ${coachDiscovery.scanning ? 'disabled' : ''}>
+          ${esc(t(lang, 'coaches.scanCta'))} ↗
+        </button>
+      </form>
+
+      <div class="quick-chips">
+        <span class="mono-label">${esc(t(lang, 'overview.tryQuick'))}</span>
+        <button type="button" class="quick-chip" data-action="quick-coach-scan" data-name="Arne Slot">Arne Slot</button>
+        <button type="button" class="quick-chip" data-action="quick-coach-scan" data-name="Sebastian Hoeneß">Sebastian Hoeneß</button>
+        <button type="button" class="quick-chip" data-action="quick-coach-scan" data-name="Vincent Kompany">Vincent Kompany</button>
+        <button type="button" class="quick-chip" data-action="quick-coach-scan" data-name="Julian Nagelsmann">Julian Nagelsmann</button>
+        <button type="button" class="quick-chip" data-action="quick-coach-scan" data-name="Xabi Alonso">Xabi Alonso</button>
+      </div>
+
+      ${
+        coachDiscovery.scanning
+          ? `
+        <div class="scan-terminal">
+          <div class="scan-terminal-head">
+            <span>&gt; ${esc(t(lang, 'overview.scanningLabel'))} :: "${esc(coachDiscovery.targetName)}"</span>
+            <span>${Math.min(100, Math.round(((coachDiscovery.step + 1) / scanSteps.length) * 100))}%</span>
+          </div>
+          <div class="scan-steps">
+            ${scanSteps
+              .map((label, idx) => {
+                const status = idx < coachDiscovery.step ? 'done' : idx === coachDiscovery.step ? 'active' : '';
+                const icon = idx < coachDiscovery.step ? '✓' : idx === coachDiscovery.step ? '▸' : '·';
+                return `<div class="scan-step ${status}"><span>${icon}</span><span>0${idx + 1} · ${esc(label)}</span></div>`;
+              })
+              .join('')}
+          </div>
+        </div>
+      `
+          : ''
+      }
+    </section>
+
+    <div class="section-header" style="margin-bottom:14px;">
+      <div>
+        <h2 class="section-title">${esc(t(lang, 'coaches.savedTitle'))} (${coaches.length})</h2>
+        <p class="section-sub">${esc(t(lang, 'coaches.savedSub'))}</p>
+      </div>
+    </div>
+
+    ${
+      coaches.length
+        ? `<div class="player-grid">${coaches.map((c) => renderCoachCard(c, lang)).join('')}</div>`
+        : `
+      <div class="panel panel-pad" style="padding:36px 22px;text-align:center;">
+        <div class="mono-label" style="color:var(--accent-sky);margin-bottom:8px;">${esc(t(lang, 'coaches.emptyTitle'))}</div>
+        <p style="font-size:13px;color:var(--text-secondary);max-width:460px;margin:0 auto 16px;">
+          ${esc(t(lang, 'coaches.emptyDesc'))}
+        </p>
+        <button class="btn btn-primary" data-action="quick-coach-scan" data-name="Arne Slot">
+          ${lang === 'de' ? 'Ersten Trainer analysieren: Arne Slot ↗' : 'Analyze First Coach: Arne Slot ↗'}
+        </button>
+      </div>
+    `
+    }
+  `;
+}
+
+export function renderCoachDossier(state) {
+  const { lang, coaches, selectedCoachId, coachUi } = state;
+  const coach = coaches.find((c) => c.id === selectedCoachId) || coaches[0];
+  if (!coach) return renderCoaches(state);
+
+  const sb = coach.sourcesBreakdown || { youtube: 0, press: 0, pk: 0 };
+  const srcTotal = (sb.youtube || 0) + (sb.press || 0) + (sb.pk || 0);
+  const recent12m = sb.recent12m ?? (coach.evidence || []).filter((e) => e.within12m).length;
+  const registry = coach.sourceRegistry || [];
+  const dims = coach.dimensions || {};
+
+  const filteredEvidence = (coach.evidence || []).filter((ev) => {
+    if (coachUi.timeframe === '12m' && !ev.within12m) return false;
+    if (coachUi.sourceFilter !== 'all' && ev.sourceType !== coachUi.sourceFilter) return false;
+    if (coachUi.contextFilter !== 'all' && ev.context !== coachUi.contextFilter) return false;
+    if (coachUi.dimFilter && !(ev.dimensions || []).includes(coachUi.dimFilter)) return false;
+    return true;
+  });
+  const visibleEvidence = coachUi.showAllQuotes ? filteredEvidence : filteredEvidence.slice(0, 6);
+
+  return `
+    <section class="dossier-header">
+      <div class="dossier-header-top">
+        <div class="dossier-identity">
+          <div class="avatar-lg" style="border-color:${coach.archetypeColor}88">${esc(coach.initials)}</div>
+          <div>
+            <div class="dossier-name-row">
+              <h1 class="dossier-name">${esc(coach.name)}</h1>
+              <span class="pill" style="color:${coach.archetypeColor};border-color:${coach.archetypeColor}55;background:${coach.archetypeColor}16;">
+                ● ${esc(coach.archetype[lang])}
+              </span>
+              <span class="pill pill-${esc(coach.riskLevel)}">
+                ${esc(t(lang, `riskLevels.${coach.riskLevel}`))}
+              </span>
+            </div>
+            <div class="player-meta" style="margin-top:4px;font-size:12px;">
+              ${lang === 'de' ? 'Cheftrainer' : 'Head Coach'} · ${esc(coach.club)} · ${esc(coach.league)} · ${lang === 'de' ? 'Alter' : 'Age'} ${coach.age}
+            </div>
+          </div>
+        </div>
+
+        <div class="dossier-actions">
+          <button class="btn" data-action="nav" data-view="coaches">
+            ← ${esc(t(lang, 'nav.coaches'))}
+          </button>
+          <button class="btn ${coachUi.syncing ? '' : 'btn-emerald'}" data-action="sync-coach" data-name="${esc(coach.name)}" ${coachUi.syncing ? 'disabled' : ''}>
+            ${ICONS.refresh}
+            <span>${esc(coachUi.syncing ? t(lang, 'dossier.syncing') : t(lang, 'dossier.syncBtn'))}</span>
+          </button>
+          <button class="btn btn-ghost" style="color:var(--text-muted);padding:7px 9px;" data-action="delete-coach" data-id="${esc(coach.id)}" title="${lang === 'de' ? 'Trainer löschen' : 'Delete coach'}">
+            ${ICONS.trash}
+          </button>
+        </div>
+      </div>
+
+      <div class="dossier-meta-strip">
+        <div class="meta-strip-left">
+          <span class="pill pill-${esc(coach.freshness)}">
+            ${esc(t(lang, `freshness.${coach.freshness}`))} · ${esc(coach.lastSyncedLabel[lang])}
+          </span>
+          <span class="pill">
+            ${srcTotal} ${esc(t(lang, 'directory.sources'))}: ${sb.pk || 0} PK · ${sb.youtube || 0} YouTube · ${sb.press || 0} Press${recent12m ? ` · ${recent12m} <12M` : ''}
+          </span>
+          <span class="pill pill-sky">
+            ${esc(t(lang, 'dossier.confidenceLabel'))}: ${esc(t(lang, `confidenceLevels.${coach.confidence}`))}
+          </span>
+        </div>
+
+        <div class="timeframe-switch">
+          <button class="timeframe-btn ${coachUi.timeframe === 'all' ? 'active' : ''}" data-action="coach-timeframe" data-val="all">
+            ${esc(t(lang, 'dossier.timeframeAll'))}
+          </button>
+          <button class="timeframe-btn ${coachUi.timeframe === '12m' ? 'active' : ''}" data-action="coach-timeframe" data-val="12m">
+            ${esc(t(lang, 'dossier.timeframe12m'))}
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <section class="verdict-grid">
+      <div class="panel panel-pad">
+        <div class="mono-label">${esc(t(lang, 'dossier.execSummary'))}</div>
+        <p class="verdict-text">${esc(cleanProse(coach.executiveSummary[lang]))}</p>
+
+        <div style="margin-top:18px;padding-top:14px;border-top:1px solid var(--border-subtle);">
+          <div class="mono-label">${esc(t(lang, 'coaches.markersTitle'))}</div>
+          <div class="marker-chips" style="margin-top:8px;">
+            ${(coach.communicationMarkers?.[lang] || []).map((m) => `<span class="marker-chip">${esc(m)}</span>`).join('')}
+          </div>
+        </div>
+      </div>
+
+      <div class="flags-stack">
+        <div class="flag-card green">
+          <div class="mono-label" style="color:var(--accent-emerald)">${esc(t(lang, 'coaches.idealFitTitle'))}</div>
+          <ul class="flag-list">
+            ${(coach.idealPlayerProfile?.[lang] || []).map((f) => `<li>${esc(cleanProse(f))}</li>`).join('')}
+          </ul>
+        </div>
+        <div class="flag-card red">
+          <div class="mono-label" style="color:var(--accent-coral)">${esc(t(lang, 'coaches.frictionTitle'))}</div>
+          <ul class="flag-list">
+            ${(coach.frictionTriggers?.[lang] || []).map((f) => `<li>${esc(cleanProse(f))}</li>`).join('')}
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="analytics-grid">
+      <div class="panel panel-pad">
+        <div class="section-header" style="margin-bottom:4px;">
+          <div>
+            <h2 class="section-title">${esc(t(lang, 'coaches.dimsTitle'))}</h2>
+            <p class="section-sub">${esc(t(lang, 'coaches.dimsHint'))}</p>
+          </div>
+          ${
+            coachUi.dimFilter
+              ? `<button class="btn" style="padding:4px 8px;font-size:11px;" data-action="coach-filter-dim" data-dim="">${esc(t(lang, 'dossier.clearTraitFilter'))}</button>`
+              : ''
+          }
+        </div>
+        <div class="trait-bar-list">
+          ${COACH_DIM_META.map((d) => {
+            const val = dims[d.key] ?? 0;
+            const isSel = coachUi.dimFilter === d.key;
+            return `
+              <button class="trait-bar-item ${isSel ? 'selected' : ''}" data-action="coach-filter-dim" data-dim="${d.key}">
+                <div class="trait-bar-head">
+                  <span class="trait-bar-name">
+                    <span class="trait-square" style="background:${d.color}"></span>
+                    <span>${esc(t(lang, `coachDims.${d.key}`))}</span>
+                  </span>
+                  <span class="trait-bar-score" style="color:${d.color}">${val}/100</span>
+                </div>
+                <div class="bar-track">
+                  <div class="bar-fill" style="width:${val}%;background:${d.color}"></div>
+                </div>
+              </button>
+            `;
+          }).join('')}
+        </div>
+      </div>
+
+      <div class="panel panel-pad">
+        <div class="mono-label">${esc(t(lang, 'coaches.radarTitle'))}</div>
+        <div class="radar-wrap">
+          ${renderCoachRadarSvg(coach, lang)}
+        </div>
+      </div>
+    </section>
+
+    <section class="panel panel-pad" style="margin-bottom:18px;">
+      <h2 class="section-title">${esc(t(lang, 'coaches.contextTitle'))}</h2>
+      <p class="section-sub">${esc(t(lang, 'coaches.contextSub'))}</p>
+      ${renderContextBars(coach.contextBehavior || { win: { composure: 80, intensity: 50 }, loss: { composure: 65, intensity: 65 }, pressure: { composure: 70, intensity: 60 } }, lang)}
+    </section>
+
+    <section class="panel panel-pad incident-section">
+      <div class="section-header" style="margin-bottom:0;">
+        <div>
+          <h2 class="section-title">${esc(t(lang, 'dossier.incidentTitle'))}</h2>
+          <p class="section-sub">${esc(t(lang, 'dossier.incidentSub'))}</p>
+        </div>
+        <span class="pill pill-${esc(coach.riskLevel)}">${esc(t(lang, 'dossier.riskLabel'))}: ${esc(t(lang, `riskLevels.${coach.riskLevel}`))}</span>
+      </div>
+      ${
+        (coach.incidents || []).length
+          ? `
+        <div class="incident-list">
+          ${coach.incidents
+            .map(
+              (inc) => `
+            <div class="incident-item">
+              <div class="incident-date">${esc(inc.date || '—')}</div>
+              <div>
+                <div class="incident-title">
+                  <span>${esc(inc.title[lang])}</span>
+                  <span class="pill pill-${esc(inc.severity)}">${esc(inc.severity.toUpperCase())}</span>
+                </div>
+                <p class="incident-desc">${esc(cleanProse(inc.summary[lang]))}</p>
+              </div>
+              <a class="btn" style="padding:5px 10px;font-size:11px;" href="${esc(inc.url)}" target="_blank" rel="noopener noreferrer">
+                ${esc(inc.sourceLabel)} ↗
+              </a>
+            </div>
+          `
+            )
+            .join('')}
+        </div>
+      `
+          : `<p style="margin-top:12px;font-size:13px;color:var(--accent-emerald);">✓ ${esc(t(lang, 'dossier.noIncidents'))}</p>`
+      }
+    </section>
+
+    <section class="panel panel-pad" id="coach-evidence-locker">
+      <div class="section-header" style="margin-bottom:0;">
+        <div>
+          <h2 class="section-title">${esc(t(lang, 'dossier.evidenceTitle'))} (${filteredEvidence.length})</h2>
+          <p class="section-sub">${esc(t(lang, 'dossier.evidenceSub'))}</p>
+        </div>
+      </div>
+
+      <div class="evidence-toolbar">
+        <div class="filter-tags" style="margin-top:0;">
+          ${[
+            ['all', t(lang, 'dossier.filterAllSources')],
+            ['pk', t(lang, 'dossier.filterPk')],
+            ['youtube', t(lang, 'dossier.filterYoutube')],
+            ['press', t(lang, 'dossier.filterPress')],
+          ]
+            .map(
+              ([val, lbl]) => `
+            <button class="filter-tag ${coachUi.sourceFilter === val ? 'active' : ''}" data-action="coach-filter-source" data-val="${val}">
+              ${esc(lbl)}
+            </button>
+          `
+            )
+            .join('')}
+        </div>
+
+        <div class="filter-tags" style="margin-top:0;">
+          ${[
+            ['all', lang === 'de' ? 'Alle Kontexte' : 'All Contexts'],
+            ['win', lang === 'de' ? 'Sieg' : 'Win'],
+            ['loss', lang === 'de' ? 'Niederlage' : 'Loss'],
+            ['pressure', lang === 'de' ? 'Druck / Kritik' : 'Pressure'],
+          ]
+            .map(
+              ([val, lbl]) => `
+            <button class="filter-tag ${coachUi.contextFilter === val ? 'active' : ''}" data-action="coach-filter-context" data-val="${val}">
+              ${esc(lbl)}
+            </button>
+          `
+            )
+            .join('')}
+        </div>
+
+        ${
+          coachUi.dimFilter
+            ? `<span class="pill pill-canary">FILTER: ${esc(t(lang, `coachDims.${coachUi.dimFilter}`))} <button style="margin-left:4px;color:inherit;" data-action="coach-filter-dim" data-dim="">✕</button></span>`
+            : ''
+        }
+      </div>
+
+      <div class="evidence-list">
+        ${
+          visibleEvidence.length
+            ? visibleEvidence
+                .map((ev) => {
+                  const ctxColor = ev.context === 'win' ? 'low' : ev.context === 'loss' ? 'high' : 'moderate';
+                  const ctxLabelMap = {
+                    en: { win: 'WIN', loss: 'LOSS', pressure: 'PRESSURE' },
+                    de: { win: 'SIEG', loss: 'NIEDERLAGE', pressure: 'DRUCK' },
+                  };
+                  const ctxLabel = (ctxLabelMap[lang] || ctxLabelMap.en)[ev.context] || ev.context.toUpperCase();
+                  const tsLabel = lang === 'de' && ev.timestamp === 'ARTICLE' ? 'ARTIKEL' : ev.timestamp;
+                  const mainQuote = lang === 'en' ? ev.quoteTranslated || ev.quoteOriginal : ev.quoteOriginal;
+                  const altQuote = lang === 'en' && ev.quoteTranslated ? ev.quoteOriginal : null;
+                  return `
+                <article class="evidence-card">
+                  <div class="evidence-head">
+                    <div class="evidence-source-meta">
+                      <span class="pill ${ev.sourceType === 'youtube' ? 'pill-high' : ev.sourceType === 'pk' ? 'pill-sky' : ''}">
+                        ${esc(ev.sourceType.toUpperCase())} · ${esc(tsLabel)}
+                      </span>
+                      <strong style="font-size:13px;">${esc(ev.outlet)}</strong>
+                      <span style="font-size:12px;color:var(--text-muted)">${esc(ev.title)}</span>
+                    </div>
+                    <div style="display:flex;align-items:center;gap:8px;">
+                      <span class="pill pill-${ctxColor}">${esc(ctxLabel)}</span>
+                      <span class="mono-label">${esc(ev.date || '—')}</span>
+                    </div>
+                  </div>
+                  <blockquote class="evidence-quote">${esc(mainQuote)}</blockquote>
+                  ${altQuote ? `<div class="evidence-quote-alt">${esc(t(lang, 'dossier.showOriginal'))}: ${esc(altQuote)}</div>` : ''}
+                  <div class="evidence-footer">
+                    <div style="display:flex;flex-direction:column;gap:6px;">
+                      <div class="evidence-signal">↳ ${esc(cleanProse(ev.signalNote[lang]))}</div>
+                      <div style="display:flex;flex-wrap:wrap;gap:5px;">
+                        ${(ev.dimensions || [])
+                          .map((dk) => {
+                            const meta = COACH_DIM_META.find((m) => m.key === dk);
+                            return `<span class="trait-micro"><span class="trait-square" style="background:${meta?.color || '#fff'}"></span><span>${esc(t(lang, `coachDims.${dk}`))}</span></span>`;
+                          })
+                          .join('')}
+                      </div>
+                    </div>
+                    <a class="btn" style="padding:5px 10px;font-size:11.5px;" href="${esc(ev.url)}" target="_blank" rel="noopener noreferrer">
+                      ${esc(t(lang, 'dossier.openSource'))} ↗
+                    </a>
+                  </div>
+                </article>
+              `;
+                })
+                .join('')
+            : `<p style="color:var(--text-muted);font-size:13px;padding:12px 0;">${lang === 'de' ? 'Keine Belege für diesen Filter.' : 'No evidence entries match the active filters.'}</p>`
+        }
+      </div>
+
+      ${
+        filteredEvidence.length > 6
+          ? `
+        <div style="margin-top:14px;text-align:center;">
+          <button class="btn" data-action="coach-toggle-quotes">
+            ${
+              coachUi.showAllQuotes
+                ? (lang === 'de' ? 'Weniger Zitate anzeigen ↑' : 'Show fewer quotes ↑')
+                : (lang === 'de' ? `Alle ${filteredEvidence.length} Schlüsselzitate anzeigen ↓` : `Show all ${filteredEvidence.length} key quotes ↓`)
+            }
+          </button>
+        </div>
+      `
+          : ''
+      }
+    </section>
+
+    ${
+      registry.length
+        ? `
+      <section class="panel" style="margin-top:16px;overflow:hidden;">
+        <button class="registry-toggle" data-action="coach-toggle-registry">
+          <span style="display:flex;align-items:center;gap:10px;">
+            <span class="mono-label" style="color:var(--accent-emerald)">${coachUi.showRegistry ? '▾' : '▸'}</span>
+            <span class="mono-label" style="color:var(--text-primary)">
+              ${lang === 'de' ? 'ALLE GEPRÜFTEN QUELLEN' : 'ALL VERIFIED SOURCES'} (${registry.length}${recent12m ? ` · ${recent12m} <12M` : ''})
+            </span>
+          </span>
+          <span class="mono-label">${coachUi.showRegistry ? (lang === 'de' ? 'EINKLAPPEN' : 'COLLAPSE') : (lang === 'de' ? 'ALLE PRÜFEN' : 'INSPECT ALL')}</span>
+        </button>
+        ${
+          coachUi.showRegistry
+            ? `
+          <div class="registry-list">
+            ${registry
+              .map(
+                (r) => `
+              <div class="registry-row">
+                <span class="mono-label" style="min-width:78px;">${esc(r.date || '—')}</span>
+                <span class="pill ${r.sourceType === 'youtube' ? 'pill-high' : r.sourceType === 'pk' ? 'pill-sky' : ''}" style="min-width:68px;justify-content:center;">${esc((r.sourceType || 'press').toUpperCase())}</span>
+                <span class="pill ${r.tier === 'primary' ? 'pill-fresh' : ''}" style="min-width:68px;justify-content:center;">${esc((r.tier || 'standard').toUpperCase())}</span>
+                <span class="registry-outlet">${esc(r.outlet || 'Media')}</span>
+                <span class="registry-title">${esc(r.title || r.url)}</span>
+                <a class="btn btn-ghost" style="padding:3px 8px;font-size:11px;" href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">↗</a>
+              </div>
+            `
+              )
+              .join('')}
+          </div>
+        `
+            : ''
+        }
+      </section>
+    `
+        : ''
+    }
+  `;
 }

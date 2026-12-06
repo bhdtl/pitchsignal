@@ -4,6 +4,8 @@ import {
   t,
 } from './i18n/translations.js';
 import {
+  renderCoachDossier,
+  renderCoaches,
   renderCompare,
   renderDirectory,
   renderDossier,
@@ -14,9 +16,12 @@ import {
 } from './components/views.js';
 import {
   addCustomSourceLive,
+  analyzeCoachLive,
   analyzePlayerLive,
+  deletePersistedCoach,
   deletePersistedPlayer,
   fetchApiHealth,
+  fetchPersistedCoaches,
   fetchPersistedPlayers,
   persistTrackToggle,
   syncPlayerLive,
@@ -24,7 +29,7 @@ import {
 
 const state = {
   lang: detectInitialLanguage(),
-  activeView: 'overview', // overview | directory | dossier | compare
+  activeView: 'overview', // overview | directory | dossier | coaches | coach-dossier | compare
   loadingInitial: true,
   apiHealth: {
     checked: false,
@@ -35,10 +40,19 @@ const state = {
     supabaseConfigured: false,
   },
   players: [],
+  coaches: [],
+  coachTableReady: true,
   alerts: [],
   selectedPlayerId: null,
+  selectedCoachId: null,
   compareIds: [],
   discovery: {
+    query: '',
+    scanning: false,
+    targetName: '',
+    step: 0,
+  },
+  coachDiscovery: {
     query: '',
     scanning: false,
     targetName: '',
@@ -55,6 +69,15 @@ const state = {
     sourceFilter: 'all',
     contextFilter: 'all',
     traitFilter: '',
+    showAllQuotes: false,
+    showRegistry: false,
+    syncing: false,
+  },
+  coachUi: {
+    timeframe: 'all',
+    sourceFilter: 'all',
+    contextFilter: 'all',
+    dimFilter: '',
     showAllQuotes: false,
     showRegistry: false,
     syncing: false,
@@ -91,6 +114,95 @@ function upsertPlayerInState(dossier) {
     state.players[idx] = dossier;
   } else {
     state.players.unshift(dossier);
+  }
+}
+
+function upsertCoachInState(coach) {
+  const idx = state.coaches.findIndex((c) => c.id === coach.id);
+  if (idx >= 0) {
+    state.coaches[idx] = coach;
+  } else {
+    state.coaches.unshift(coach);
+  }
+}
+
+function openCoach(id) {
+  state.selectedCoachId = id;
+  state.activeView = 'coach-dossier';
+  state.coachUi.dimFilter = '';
+  state.coachUi.sourceFilter = 'all';
+  state.coachUi.contextFilter = 'all';
+  state.coachUi.showAllQuotes = false;
+  state.coachUi.showRegistry = false;
+  state.modal = null;
+  state.cmdQuery = '';
+  render();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+async function runCoachScan(rawName, forceRefresh = false) {
+  const name = rawName.trim();
+  if (!name || state.coachDiscovery.scanning) return;
+
+  state.modal = null;
+  state.cmdQuery = '';
+  if (!forceRefresh) {
+    state.activeView = 'coaches';
+    state.coachDiscovery.query = name;
+    state.coachDiscovery.targetName = name;
+    state.coachDiscovery.scanning = true;
+    state.coachDiscovery.step = 0;
+  } else {
+    state.coachUi.syncing = true;
+  }
+  render();
+
+  const timers = !forceRefresh
+    ? [
+        setTimeout(() => { state.coachDiscovery.step = 1; render(); }, 1000),
+        setTimeout(() => { state.coachDiscovery.step = 2; render(); }, 3200),
+        setTimeout(() => { state.coachDiscovery.step = 3; render(); }, 6000),
+      ]
+    : [];
+
+  try {
+    const res = await analyzeCoachLive(name, forceRefresh);
+    timers.forEach(clearTimeout);
+    state.coachDiscovery.scanning = false;
+    state.coachUi.syncing = false;
+
+    if (res.ok && res.data?.coach) {
+      const coach = res.data.coach;
+      upsertCoachInState(coach);
+      state.coachDiscovery.query = '';
+      if (res.data.dbWarning) {
+        state.coachTableReady = false;
+      }
+      openCoach(coach.id);
+      if (res.data.cached) {
+        showToast(
+          state.lang === 'de'
+            ? `Gespeichertes Trainer-Profil geladen (${coach.name}).`
+            : `Loaded saved coach profile (${coach.name}).`
+        );
+      } else {
+        showToast(
+          state.lang === 'de'
+            ? `Trainer-Analyse abgeschlossen: ${res.data.discoveredCount || coach.evidence.length} Quellen ausgewertet.`
+            : `Coach analysis complete: ${res.data.discoveredCount || coach.evidence.length} sources reviewed.`
+        );
+      }
+      return;
+    }
+
+    render();
+    showToast(res.data?.error || `Coach API Error (HTTP ${res.status})`, 'error');
+  } catch (err) {
+    timers.forEach(clearTimeout);
+    state.coachDiscovery.scanning = false;
+    state.coachUi.syncing = false;
+    render();
+    showToast(`Coach analysis error: ${err.message}`, 'error');
   }
 }
 
@@ -214,15 +326,23 @@ async function bootstrapLiveBackend() {
   state.apiHealth = health;
 
   if (health.supabaseConfigured) {
-    const persisted = await fetchPersistedPlayers();
+    const [persisted, persistedCoaches] = await Promise.all([
+      fetchPersistedPlayers(),
+      fetchPersistedCoaches(),
+    ]);
     state.players = persisted.players || [];
     state.alerts = persisted.alerts || [];
+    state.coaches = persistedCoaches.coaches || [];
+    state.coachTableReady = persistedCoaches.tableReady !== false;
     if (state.players.length > 0) {
       state.selectedPlayerId = state.players[0].id;
       state.compareIds = [
         state.players[0].id,
         state.players[1]?.id || state.players[0].id,
       ];
+    }
+    if (state.coaches.length > 0) {
+      state.selectedCoachId = state.coaches[0].id;
     }
   }
   state.loadingInitial = false;
@@ -241,6 +361,8 @@ function render() {
   if (state.activeView === 'overview') mainContent = renderOverview(state);
   else if (state.activeView === 'directory') mainContent = renderDirectory(state);
   else if (state.activeView === 'dossier') mainContent = renderDossier(state);
+  else if (state.activeView === 'coaches') mainContent = renderCoaches(state);
+  else if (state.activeView === 'coach-dossier') mainContent = renderCoachDossier(state);
   else if (state.activeView === 'compare') mainContent = renderCompare(state);
 
   root.innerHTML = `
@@ -312,8 +434,82 @@ document.addEventListener('click', (e) => {
     return;
   }
 
+  if (action === 'open-coach') {
+    openCoach(actionEl.dataset.id);
+    return;
+  }
+
   if (action === 'quick-scan') {
     runDiscoveryScan(actionEl.dataset.name);
+    return;
+  }
+
+  if (action === 'quick-coach-scan') {
+    runCoachScan(actionEl.dataset.name, false);
+    return;
+  }
+
+  if (action === 'sync-coach') {
+    runCoachScan(actionEl.dataset.name, true);
+    return;
+  }
+
+  if (action === 'delete-coach') {
+    e.stopPropagation();
+    const id = actionEl.dataset.id;
+    const target = state.coaches.find((c) => c.id === id);
+    if (!target) return;
+    state.coaches = state.coaches.filter((c) => c.id !== id);
+    state.selectedCoachId = state.coaches[0]?.id || null;
+    state.activeView = 'coaches';
+    if (state.apiHealth.supabaseConfigured) {
+      deletePersistedCoach(id);
+    }
+    showToast(
+      state.lang === 'de'
+        ? `Trainer-Profil „${target.name}“ wurde entfernt.`
+        : `Deleted coach profile "${target.name}".`
+    );
+    return;
+  }
+
+  if (action === 'coach-timeframe') {
+    state.coachUi.timeframe = actionEl.dataset.val;
+    render();
+    return;
+  }
+
+  if (action === 'coach-filter-source') {
+    state.coachUi.sourceFilter = actionEl.dataset.val;
+    render();
+    return;
+  }
+
+  if (action === 'coach-filter-context') {
+    state.coachUi.contextFilter = actionEl.dataset.val;
+    render();
+    return;
+  }
+
+  if (action === 'coach-filter-dim') {
+    const dim = actionEl.dataset.dim;
+    state.coachUi.dimFilter = state.coachUi.dimFilter === dim ? '' : dim;
+    render();
+    if (state.coachUi.dimFilter) {
+      document.getElementById('coach-evidence-locker')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+    return;
+  }
+
+  if (action === 'coach-toggle-quotes') {
+    state.coachUi.showAllQuotes = !state.coachUi.showAllQuotes;
+    render();
+    return;
+  }
+
+  if (action === 'coach-toggle-registry') {
+    state.coachUi.showRegistry = !state.coachUi.showRegistry;
+    render();
     return;
   }
 
@@ -437,6 +633,10 @@ document.addEventListener('input', (e) => {
     state.discovery.query = e.target.value;
     return;
   }
+  if (e.target.id === 'coach-discovery-input') {
+    state.coachDiscovery.query = e.target.value;
+    return;
+  }
   if (e.target.id === 'dir-search-input') {
     state.dirFilters.search = e.target.value;
     render();
@@ -463,6 +663,15 @@ document.addEventListener('submit', async (e) => {
     const input = document.getElementById('discovery-input');
     if (input && input.value.trim()) {
       runDiscoveryScan(input.value);
+    }
+    return;
+  }
+
+  if (e.target.id === 'coach-discovery-form') {
+    e.preventDefault();
+    const input = document.getElementById('coach-discovery-input');
+    if (input && input.value.trim()) {
+      runCoachScan(input.value, false);
     }
     return;
   }
