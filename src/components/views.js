@@ -363,11 +363,11 @@ export function renderOverview(state) {
 
       <div class="quick-chips">
         <span class="mono-label">${esc(t(lang, 'overview.tryQuick'))}</span>
-        <button type="button" class="quick-chip" data-action="quick-scan" data-name="Kevin Behrens">Kevin Behrens</button>
-        <button type="button" class="quick-chip" data-action="quick-scan" data-name="Deniz Undav">Deniz Undav</button>
-        <button type="button" class="quick-chip" data-action="quick-scan" data-name="Joshua Kimmich">Joshua Kimmich</button>
         <button type="button" class="quick-chip" data-action="quick-scan" data-name="Florian Wirtz">Florian Wirtz</button>
         <button type="button" class="quick-chip" data-action="quick-scan" data-name="Jude Bellingham">Jude Bellingham</button>
+        <button type="button" class="quick-chip" data-action="quick-scan" data-name="Joshua Kimmich">Joshua Kimmich</button>
+        <button type="button" class="quick-chip" data-action="quick-scan" data-name="Jamal Musiala">Jamal Musiala</button>
+        <button type="button" class="quick-chip" data-action="quick-scan" data-name="Vinícius Júnior">Vinícius Júnior</button>
       </div>
 
       ${
@@ -441,8 +441,8 @@ export function renderOverview(state) {
                     : 'Enter a player name above to generate your first character dossier backed by real YouTube interviews and press sources.'
                 }
               </p>
-              <button class="btn btn-primary" data-action="quick-scan" data-name="Kevin Behrens">
-                ${lang === 'de' ? 'Erste Analyse starten: Kevin Behrens ↗' : 'Start First Analysis: Kevin Behrens ↗'}
+              <button class="btn btn-primary" data-action="quick-scan" data-name="Florian Wirtz">
+                ${lang === 'de' ? 'Erste Analyse starten: Florian Wirtz ↗' : 'Start First Analysis: Florian Wirtz ↗'}
               </button>
             </div>
           `

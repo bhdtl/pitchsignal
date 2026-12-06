@@ -30,7 +30,7 @@ export const TRANSLATIONS = {
       heroTitle: 'Character profiles for football decision-makers.',
       heroSubtitle:
         'Enter any player name. PitchSignal analyzes post-match YouTube interviews, press conferences, and media archives to uncover evidence-backed personality traits, leadership signals, and reputational risks.',
-      inputPlaceholder: 'Enter player name (e.g. Kevin Behrens, Florian Wirtz, Deniz Undav)...',
+      inputPlaceholder: 'Enter player name (e.g. Florian Wirtz, Jude Bellingham, Jamal Musiala)...',
       scanCta: 'Analyze Player',
       tryQuick: 'EXAMPLES:',
       statPlayers: 'PLAYERS ANALYZED',
@@ -200,7 +200,7 @@ export const TRANSLATIONS = {
       heroTitle: 'Charakterprofile für Sportdirektoren und Scouts.',
       heroSubtitle:
         'Gib einfach einen Spielernamen ein. PitchSignal wertet YouTube-Interviews, Pressekonferenzen und Medienberichte aus und liefert belastbare Charakterprofile, Führungs-Signale und mögliche Risiken.',
-      inputPlaceholder: 'Spielername eingeben (z. B. Kevin Behrens, Florian Wirtz, Deniz Undav)...',
+      inputPlaceholder: 'Spielername eingeben (z. B. Florian Wirtz, Jude Bellingham, Jamal Musiala)...',
       scanCta: 'Spieler analysieren',
       tryQuick: 'BEISPIELE:',
       statPlayers: 'ANALYSIERTE SPIELER',
