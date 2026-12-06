@@ -10,6 +10,15 @@ function esc(str) {
     .replace(/"/g, '&quot;');
 }
 
+function cleanProse(str) {
+  return String(str ?? '')
+    .replace(/\s*;\s*([a-zA-ZäöüÄÖÜß])/g, (_, ch) => `. ${ch.toUpperCase()}`)
+    .replace(/;/g, '.')
+    .replace(/\s+[—–]\s+([a-zA-ZäöüÄÖÜß])/g, (_, ch) => `. ${ch.toUpperCase()}`)
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
 function totalSources(player) {
   const s = player.sourcesBreakdown;
   return s.youtube + s.press + s.pk;
@@ -708,7 +717,7 @@ export function renderDossier(state) {
     <section class="verdict-grid">
       <div class="panel panel-pad">
         <div class="mono-label">${esc(t(lang, 'dossier.execSummary'))}</div>
-        <p class="verdict-text">${esc(player.executiveSummary[lang])}</p>
+        <p class="verdict-text">${esc(cleanProse(player.executiveSummary[lang]))}</p>
 
         <div class="leadership-panel">
           <div class="leadership-head">
@@ -751,13 +760,13 @@ export function renderDossier(state) {
         <div class="flag-card green">
           <div class="mono-label" style="color:var(--accent-emerald)">${esc(t(lang, 'dossier.greenFlags'))}</div>
           <ul class="flag-list">
-            ${player.greenFlags[lang].map((f) => `<li>${esc(f)}</li>`).join('')}
+            ${player.greenFlags[lang].map((f) => `<li>${esc(cleanProse(f))}</li>`).join('')}
           </ul>
         </div>
         <div class="flag-card red">
           <div class="mono-label" style="color:var(--accent-coral)">${esc(t(lang, 'dossier.redFlags'))}</div>
           <ul class="flag-list">
-            ${player.redFlags[lang].map((f) => `<li>${esc(f)}</li>`).join('')}
+            ${player.redFlags[lang].map((f) => `<li>${esc(cleanProse(f))}</li>`).join('')}
           </ul>
         </div>
       </div>
@@ -874,7 +883,7 @@ export function renderDossier(state) {
                   <span>${esc(inc.title[lang])}</span>
                   <span class="pill pill-${esc(inc.severity)}">${esc(inc.severity.toUpperCase())}</span>
                 </div>
-                <p class="incident-desc">${esc(inc.summary[lang])}</p>
+                <p class="incident-desc">${esc(cleanProse(inc.summary[lang]))}</p>
               </div>
               <a class="btn" style="padding:5px 10px;font-size:11px;" href="${esc(inc.url)}" target="_blank" rel="noopener noreferrer">
                 ${esc(inc.sourceLabel)} ↗
@@ -976,7 +985,7 @@ export function renderDossier(state) {
 
                   <div class="evidence-footer">
                     <div style="display:flex;flex-direction:column;gap:6px;">
-                      <div class="evidence-signal">↳ ${esc(ev.signalNote[lang])}</div>
+                      <div class="evidence-signal">↳ ${esc(cleanProse(ev.signalNote[lang]))}</div>
                       <div style="display:flex;flex-wrap:wrap;gap:5px;">
                         ${ev.traits
                           .map((tk) => {

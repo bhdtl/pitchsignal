@@ -914,6 +914,23 @@ def discover_player_sources(player_name: str, days: int | None = None, exclude_u
     return final_sources
 
 
+def _clean_scout_prose(text: str) -> str:
+    """Replaces AI-telltale semicolons and em-dashes with natural, crisp sentences using periods."""
+    if not text:
+        return ""
+    s = str(text).strip()
+    # Replace "; word" with ". Word"
+    def _semi_to_period(m):
+        next_ch = m.group(1)
+        return f". {next_ch.upper()}"
+    s = re.sub(r"\s*;\s*([a-zA-ZäöüÄÖÜß])", _semi_to_period, s)
+    s = s.replace(";", ".")
+    # Replace spaced em-dashes / en-dashes used as clause dividers with crisp periods
+    s = re.sub(r"\s+[—–]\s+([a-zA-ZäöüÄÖÜß])", _semi_to_period, s)
+    s = re.sub(r"\s{2,}", " ", s)
+    return s.strip()
+
+
 def compute_leadership_profile(traits: dict, context_emotionality: dict, lexicon: dict) -> dict:
     """Deterministic, reproducible executive Leadership Rating (0-100) + dressing-room tier."""
     accountability = clamp_score(traits.get("accountability"), 65)
@@ -995,7 +1012,8 @@ STRICT INTEGRITY RULES:
 5. ACCURATE CURRENT BIO: Always check publication dates (especially 2025/2026 sources) to report the player's ACTUAL current club, league, position, age, and nationality.
 6. ANCHORED TELEMETRY: Use the provided deterministic `CORPUS_TELEMETRY` (`observedWeRatio`) as an anchor when calibrating `lexicon.weRatio`.
 7. BILINGUAL OUTPUT: Provide all narrative fields in BOTH English ("en") and German ("de"). Keep `quoteOriginal` verbatim in its original language, and provide `quoteTranslated` in English whenever `quoteOriginal` is non-English.
-8. VALID JSON ONLY: Return strictly one valid JSON object matching the schema below.
+8. HUMAN SCOUTING VOICE: Write like an experienced football scout in short, direct, natural sentences. NEVER use semicolons (;) or em-dashes (—) in `executiveSummary`, `greenFlags`, `redFlags`, `incidents`, or `signalNote`. Always end clauses cleanly with periods (.).
+9. VALID JSON ONLY: Return strictly one valid JSON object matching the schema below.
 
 REQUIRED JSON SCHEMA:
 {
@@ -1254,8 +1272,8 @@ def synthesize_dossier(player_name: str, discovered_sources: list[dict], existin
             "quoteOriginal": quote_orig,
             "quoteTranslated": ev.get("quoteTranslated"),
             "signalNote": {
-                "en": str(sn.get("en") or "Verified interview communication signal."),
-                "de": str(sn.get("de") or "Verifiziertes Kommunikations- und Verhaltenssignal."),
+                "en": _clean_scout_prose(sn.get("en") or "Verified interview communication signal."),
+                "de": _clean_scout_prose(sn.get("de") or "Verifiziertes Kommunikations- und Verhaltenssignal."),
             },
             "url": final_url,
         })
@@ -1305,12 +1323,16 @@ def synthesize_dossier(player_name: str, discovered_sources: list[dict], existin
         sev = inc.get("severity", "moderate")
         if sev not in ("low", "moderate", "high"):
             sev = "moderate"
+        inc_summary = inc.get("summary") or {"en": "", "de": ""}
         incidents.append({
             "id": f"inc-{player_id}-{i + 1}",
             "date": str(inc.get("date") or datetime.now(timezone.utc).strftime("%Y-%m"))[:10],
             "severity": sev,
             "title": inc.get("title") or {"en": "Media Event", "de": "Medien-Ereignis"},
-            "summary": inc.get("summary") or {"en": "", "de": ""},
+            "summary": {
+                "en": _clean_scout_prose(inc_summary.get("en", "")),
+                "de": _clean_scout_prose(inc_summary.get("de", "")),
+            },
             "sourceLabel": str(inc.get("sourceLabel") or valid_sources_by_url[url]["outlet"]).upper()[:32],
             "url": url,
         })
@@ -1354,9 +1376,18 @@ def synthesize_dossier(player_name: str, discovered_sources: list[dict], existin
         "traits": traits,
         "lexicon": lexicon,
         "contextEmotionality": context_emotionality,
-        "executiveSummary": {"en": str(summary.get("en", "")), "de": str(summary.get("de", ""))},
-        "greenFlags": {"en": list(gflags.get("en") or []), "de": list(gflags.get("de") or [])},
-        "redFlags": {"en": list(rflags.get("en") or []), "de": list(rflags.get("de") or [])},
+        "executiveSummary": {
+            "en": _clean_scout_prose(summary.get("en", "")),
+            "de": _clean_scout_prose(summary.get("de", "")),
+        },
+        "greenFlags": {
+            "en": [_clean_scout_prose(x) for x in (gflags.get("en") or [])],
+            "de": [_clean_scout_prose(x) for x in (gflags.get("de") or [])],
+        },
+        "redFlags": {
+            "en": [_clean_scout_prose(x) for x in (rflags.get("en") or [])],
+            "de": [_clean_scout_prose(x) for x in (rflags.get("de") or [])],
+        },
         "incidents": incidents,
         "evidence": evidence,
     }
