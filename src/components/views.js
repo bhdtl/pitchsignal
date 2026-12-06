@@ -104,16 +104,131 @@ const ICONS = {
   chemistry: `<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="6" cy="12" r="3"/><circle cx="18" cy="6" r="3"/><circle cx="18" cy="18" r="3"/><line x1="8.7" y1="10.7" x2="15.3" y2="7.3"/><line x1="8.7" y1="13.3" x2="15.3" y2="16.7"/></svg>`,
 };
 
+function foldSearch(str) {
+  return String(str ?? '')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/ß/g, 'ss')
+    .toLowerCase()
+    .trim();
+}
+
+export function renderDiscoverySuggestions(kind, state) {
+  const { lang, players, coaches, discovery, coachDiscovery } = state;
+  const isCoach = kind === 'coach';
+  const box = isCoach ? coachDiscovery : discovery;
+  const rawQuery = (box?.query || '').trim();
+
+  if (!rawQuery || box?.scanning || !box?.suggestOpen) return '';
+
+  const q = foldSearch(rawQuery);
+  const items = isCoach ? (coaches || []) : (players || []);
+  const matches = items
+    .filter((item) => {
+      const hay = foldSearch(`${item.name} ${item.club || ''} ${item.league || ''} ${item.position || ''}`);
+      return hay.includes(q);
+    })
+    .slice(0, 5);
+
+  const exactMatch = matches.some((m) => foldSearch(m.name) === q);
+
+  return `
+    <div class="discovery-suggest-panel">
+      ${
+        matches.length
+          ? `
+        <div class="discovery-suggest-group">
+          <div class="discovery-suggest-label">
+            <span>${lang === 'de' ? 'BEREITS IN DEINER DATENBANK' : 'ALREADY IN YOUR DATABASE'}</span>
+            <span>${matches.length} ${lang === 'de' ? (matches.length === 1 ? 'TREFFER' : 'TREFFER') : (matches.length === 1 ? 'MATCH' : 'MATCHES')}</span>
+          </div>
+          ${matches
+            .map((item) => {
+              const arch = isCoach
+                ? classifyCoachArchetype(item).primary
+                : classifyPlayerArchetype(item).primary;
+              const openAction = isCoach ? 'open-coach' : 'open-player';
+              const sub = isCoach
+                ? `${item.club} · ${item.league}`
+                : `${item.position} · ${item.club} · ${item.age}`;
+              return `
+            <button type="button" class="discovery-suggest-item" data-action="${openAction}" data-id="${esc(item.id)}">
+              <span class="apple-picker-value">
+                <span class="status-dot ${esc(item.riskLevel)}"></span>
+                <span class="picker-mini-avatar">${esc(item.initials)}</span>
+                <span class="picker-text-group">
+                  <span class="picker-title">${esc(item.name)}</span>
+                  <span class="picker-sub">${esc(sub)} · ${arch.code}</span>
+                </span>
+              </span>
+              <span class="discovery-suggest-badge">
+                ${lang === 'de' ? 'IN DB · ÖFFNEN ↗' : 'IN DB · OPEN ↗'}
+              </span>
+            </button>
+          `;
+            })
+            .join('')}
+        </div>
+      `
+          : ''
+      }
+
+      ${
+        !exactMatch
+          ? `
+        <div class="discovery-suggest-group">
+          <div class="discovery-suggest-label">
+            <span>
+              ${
+                matches.length
+                  ? (lang === 'de' ? 'ODER NEU ANALYSIEREN' : 'OR ANALYZE NEW')
+                  : (lang === 'de' ? 'NOCH NICHT IN DER DATENBANK' : 'NOT IN YOUR DATABASE YET')
+              }
+            </span>
+          </div>
+          <button
+            type="button"
+            class="discovery-suggest-item"
+            data-action="${isCoach ? 'quick-coach-scan' : 'quick-scan'}"
+            data-name="${esc(rawQuery)}"
+          >
+            <span class="apple-picker-value">
+              <span class="picker-mini-avatar" style="color:var(--text-secondary);">+</span>
+              <span class="picker-text-group">
+                <span class="picker-title">„${esc(rawQuery)}“ ${lang === 'de' ? 'jetzt live analysieren' : 'analyze live now'}</span>
+                <span class="picker-sub">
+                  ${
+                    isCoach
+                      ? (lang === 'de' ? 'Pressekonferenzen, Führungsstil & aktuellen Verein auswerten' : 'Analyze press conferences, leadership & current club')
+                      : (lang === 'de' ? 'YouTube-Interviews, PKs, Charakterprofil & Risiken auswerten' : 'Analyze YouTube interviews, pressers, character & risks')
+                  }
+                </span>
+              </span>
+            </span>
+            <span class="discovery-suggest-badge new-scan">
+              ${lang === 'de' ? 'ANALYSIEREN ↗' : 'ANALYZE ↗'}
+            </span>
+          </button>
+        </div>
+      `
+          : ''
+      }
+    </div>
+  `;
+}
+
 function renderProgressTerminal({ id = '', label, target, step = 0, steps = [] }) {
-  const pct = Math.min(95, Math.max(15, Math.round(((step + 1) / Math.max(1, steps.length)) * 92)));
+  const pct = Math.min(94, Math.max(18, Math.round(((step + 1) / Math.max(1, steps.length)) * 90)));
   return `
     <div class="scan-terminal" ${id ? `id="${esc(id)}"` : ''} style="margin-bottom:18px;">
       <div class="scan-terminal-head">
-        <span style="display:inline-flex;align-items:center;gap:8px;">
+        <span style="display:inline-flex;align-items:center;gap:9px;min-width:0;">
           <span class="btn-spinner"></span>
-          <span>&gt; ${esc(label)}${target ? ` :: "${esc(target)}"` : ''}</span>
+          <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+            ${esc(label)}${target ? ` · <span style="color:var(--text-secondary);font-weight:400;">${esc(target)}</span>` : ''}
+          </span>
         </span>
-        <span>${pct}%</span>
+        <span class="scan-terminal-pct">${pct}%</span>
       </div>
       <div class="scan-progress-track">
         <div class="scan-progress-fill" style="width:${pct}%"></div>
@@ -122,8 +237,8 @@ function renderProgressTerminal({ id = '', label, target, step = 0, steps = [] }
         ${steps
           .map((stepLabel, idx) => {
             const status = idx < step ? 'done' : idx === step ? 'active' : '';
-            const icon = idx < step ? '✓' : idx === step ? '▸' : '·';
-            return `<div class="scan-step ${status}"><span>${icon}</span><span>0${idx + 1} · ${esc(stepLabel)}</span></div>`;
+            const icon = idx < step ? '✓' : idx === step ? '•' : '·';
+            return `<div class="scan-step ${status}"><span class="scan-step-dot">${icon}</span><span>${esc(stepLabel)}</span></div>`;
           })
           .join('')}
       </div>
@@ -415,7 +530,7 @@ export function renderOverview(state) {
       <p class="hero-subtitle">${esc(t(lang, 'overview.heroSubtitle'))}</p>
 
       <form class="discovery-form" id="discovery-form">
-        <div class="discovery-input-wrap">
+        <div class="discovery-input-wrap" data-suggest-root="player">
           <span class="discovery-input-icon">${ICONS.search}</span>
           <input
             type="text"
@@ -425,6 +540,9 @@ export function renderOverview(state) {
             placeholder="${esc(t(lang, 'overview.inputPlaceholder'))}"
             autocomplete="off"
           />
+          <div class="discovery-suggest-box" id="discovery-suggest-box">
+            ${renderDiscoverySuggestions('player', state)}
+          </div>
         </div>
         <button type="submit" class="btn btn-primary" ${discovery.scanning ? 'disabled' : ''}>
           ${esc(t(lang, 'overview.scanCta'))} ↗
@@ -1604,7 +1722,7 @@ export function renderCoaches(state) {
       <p class="hero-subtitle">${esc(t(lang, 'coaches.heroSubtitle'))}</p>
 
       <form class="discovery-form" id="coach-discovery-form">
-        <div class="discovery-input-wrap">
+        <div class="discovery-input-wrap" data-suggest-root="coach">
           <span class="discovery-input-icon">${ICONS.search}</span>
           <input
             type="text"
@@ -1614,6 +1732,9 @@ export function renderCoaches(state) {
             placeholder="${esc(t(lang, 'coaches.inputPlaceholder'))}"
             autocomplete="off"
           />
+          <div class="discovery-suggest-box" id="coach-discovery-suggest-box">
+            ${renderDiscoverySuggestions('coach', state)}
+          </div>
         </div>
         <button type="submit" class="btn btn-primary" ${coachDiscovery.scanning ? 'disabled' : ''}>
           ${esc(t(lang, 'coaches.scanCta'))} ↗

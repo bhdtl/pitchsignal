@@ -9,6 +9,7 @@ import {
   renderCoaches,
   renderCompare,
   renderDirectory,
+  renderDiscoverySuggestions,
   renderDossier,
   renderModals,
   renderOverview,
@@ -86,12 +87,14 @@ const state = {
     scanning: false,
     targetName: '',
     step: 0,
+    suggestOpen: false,
   },
   coachDiscovery: {
     query: '',
     scanning: false,
     targetName: '',
     step: 0,
+    suggestOpen: false,
   },
   dirFilters: {
     search: '',
@@ -204,6 +207,8 @@ function openCoach(id) {
   state.coachUi.contextFilter = 'all';
   state.coachUi.showAllQuotes = false;
   state.coachUi.showRegistry = false;
+  state.coachDiscovery.suggestOpen = false;
+  state.coachDiscovery.query = '';
   state.modal = null;
   state.cmdQuery = '';
   render();
@@ -357,11 +362,15 @@ async function runChemistryBrief() {
 function openPlayer(id) {
   state.selectedPlayerId = id;
   state.activeView = 'dossier';
+  state.discovery.suggestOpen = false;
+  state.discovery.query = '';
   state.dossierUi.traitFilter = '';
   state.dossierUi.sourceFilter = 'all';
   state.dossierUi.contextFilter = 'all';
   state.dossierUi.showAllQuotes = false;
   state.dossierUi.showRegistry = false;
+  state.coachDiscovery.suggestOpen = false;
+  state.coachDiscovery.query = '';
   state.modal = null;
   state.cmdQuery = '';
   render();
@@ -609,6 +618,26 @@ function applyPickerSelection(pickerId, id) {
   render();
 }
 
+function refreshSuggestBox(kind) {
+  const el = document.getElementById(
+    kind === 'coach' ? 'coach-discovery-suggest-box' : 'discovery-suggest-box'
+  );
+  if (el) {
+    el.innerHTML = renderDiscoverySuggestions(kind, state);
+  }
+}
+
+function closeSuggestBoxes() {
+  if (state.discovery.suggestOpen) {
+    state.discovery.suggestOpen = false;
+    refreshSuggestBox('player');
+  }
+  if (state.coachDiscovery.suggestOpen) {
+    state.coachDiscovery.suggestOpen = false;
+    refreshSuggestBox('coach');
+  }
+}
+
 // Event Delegation
 document.addEventListener('click', (e) => {
   // Close open Apple search picker when clicking outside
@@ -617,6 +646,11 @@ document.addEventListener('click', (e) => {
     state.picker.query = '';
     state.picker.highlightIndex = 0;
     render();
+  }
+
+  // Close live DB suggestion dropdown when clicking outside
+  if (!e.target.closest('[data-suggest-root]')) {
+    closeSuggestBoxes();
   }
 
   const actionEl = e.target.closest('[data-action]');
@@ -963,10 +997,14 @@ document.addEventListener('input', (e) => {
   }
   if (e.target.id === 'discovery-input') {
     state.discovery.query = e.target.value;
+    state.discovery.suggestOpen = true;
+    refreshSuggestBox('player');
     return;
   }
   if (e.target.id === 'coach-discovery-input') {
     state.coachDiscovery.query = e.target.value;
+    state.coachDiscovery.suggestOpen = true;
+    refreshSuggestBox('coach');
     return;
   }
   if (e.target.id === 'dir-search-input') {
@@ -978,6 +1016,16 @@ document.addEventListener('input', (e) => {
     state.cmdQuery = e.target.value;
     render();
     return;
+  }
+});
+
+document.addEventListener('focusin', (e) => {
+  if (e.target.id === 'discovery-input' && state.discovery.query.trim()) {
+    state.discovery.suggestOpen = true;
+    refreshSuggestBox('player');
+  } else if (e.target.id === 'coach-discovery-input' && state.coachDiscovery.query.trim()) {
+    state.coachDiscovery.suggestOpen = true;
+    refreshSuggestBox('coach');
   }
 });
 
@@ -1006,6 +1054,7 @@ document.addEventListener('submit', async (e) => {
     e.preventDefault();
     const input = document.getElementById('discovery-input');
     if (input && input.value.trim()) {
+      state.discovery.suggestOpen = false;
       runDiscoveryScan(input.value);
     }
     return;
@@ -1015,6 +1064,7 @@ document.addEventListener('submit', async (e) => {
     e.preventDefault();
     const input = document.getElementById('coach-discovery-input');
     if (input && input.value.trim()) {
+      state.coachDiscovery.suggestOpen = false;
       runCoachScan(input.value, false);
     }
     return;
@@ -1074,6 +1124,11 @@ document.addEventListener('keydown', (e) => {
     if (state.modal === 'cmd') {
       setTimeout(() => document.getElementById('cmd-input')?.focus(), 10);
     }
+    return;
+  }
+
+  if (e.key === 'Escape' && (state.discovery.suggestOpen || state.coachDiscovery.suggestOpen)) {
+    closeSuggestBoxes();
     return;
   }
 
