@@ -41,18 +41,24 @@ def get_env_any(*candidate_names: str) -> str:
 
 def get_openrouter_key() -> str:
     val = get_env_any("OPENROUTER_API_KEY", "OPENROUTER_KEY", "OPEN_ROUTER_API_KEY")
+    m = re.search(r"sk-or-[A-Za-z0-9_-]+", val)
+    if m:
+        return m.group(0)
     if val.lower().startswith("bearer "):
         val = val[7:].strip()
     return _clean_env_val(val)
 
 
 def get_tavily_key() -> str:
-    return get_env_any("TAVILY_API_KEY", "TAVILY_KEY")
+    val = get_env_any("TAVILY_API_KEY", "TAVILY_KEY")
+    m = re.search(r"tvly-[A-Za-z0-9_-]+", val)
+    return m.group(0) if m else val
 
 
 def get_supabase_url() -> str:
     url = get_env_any("SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_URL", "VITE_SUPABASE_URL")
-    return url.rstrip("/")
+    m = re.search(r"https://[A-Za-z0-9.-]+", url)
+    return (m.group(0) if m else url).rstrip("/")
 
 
 def get_supabase_key() -> str:
@@ -64,6 +70,9 @@ def get_supabase_key() -> str:
         "SUPABASE_ANON_KEY",
         "NEXT_PUBLIC_SUPABASE_ANON_KEY",
     )
+    m = re.search(r"sb_secret_[A-Za-z0-9_-]+", val)
+    if m:
+        return m.group(0)
     if val.lower().startswith("bearer "):
         val = val[7:].strip()
     return _clean_env_val(val)

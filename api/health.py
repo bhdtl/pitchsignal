@@ -16,13 +16,14 @@ from _lib import (
 
 class handler(BaseHTTPRequestHandler):
     def do_GET(self):
-        openrouter_ok = bool(get_openrouter_key())
+        or_key = get_openrouter_key()
+        openrouter_ok = bool(or_key)
         tavily_ok = bool(get_tavily_key())
         supabase_url_ok = bool(get_supabase_url())
         supabase_key_ok = bool(get_supabase_key())
         supabase_ok = SupabaseStore().configured
 
-        # Safe diagnostic list: ONLY custom env var NAMES (never secret values)
+        # Safe diagnostic list: ONLY custom env var NAMES & non-secret format check
         ignored_prefixes = ("VERCEL_", "AWS_", "LAMBDA_", "PYTHON", "PATH", "HOME", "LANG", "LC_", "NODE_", "NPM_", "TZ", "_", "SHLVL", "PWD", "HOSTNAME", "TERM", "NOW_")
         detected_custom_keys = sorted(
             k for k in os.environ.keys()
@@ -38,6 +39,8 @@ class handler(BaseHTTPRequestHandler):
                 "ok": True,
                 "mode": mode,
                 "openrouterConfigured": openrouter_ok,
+                "openrouterKeyValidFormat": or_key.startswith("sk-or-"),
+                "openrouterKeyLen": len(or_key),
                 "tavilyConfigured": tavily_ok,
                 "supabaseConfigured": supabase_ok,
                 "supabaseUrlConfigured": supabase_url_ok,
