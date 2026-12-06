@@ -62,24 +62,26 @@ def curl_json(url: str, payload: dict | None = None, timeout: int = 90) -> tuple
     return status, data
 
 
-def fetch_existing_ids(base_url: str) -> tuple[set[str], set[str]]:
+def fetch_existing_counts(base_url: str) -> tuple[dict[str, int], dict[str, int]]:
     st_p, p_data = curl_json(f"{base_url}/api/players", timeout=30)
     st_c, c_data = curl_json(f"{base_url}/api/coaches", timeout=30)
-    p_ids = set()
-    c_ids = set()
+    p_counts: dict[str, int] = {}
+    c_counts: dict[str, int] = {}
     if st_p == 200:
         for p in p_data.get("players") or []:
+            cnt = len(p.get("evidence") or [])
             if p.get("id"):
-                p_ids.add(p["id"])
+                p_counts[p["id"]] = cnt
             if p.get("name"):
-                p_ids.add(slugify(p["name"]))
+                p_counts[slugify(p["name"])] = cnt
     if st_c == 200:
         for c in c_data.get("coaches") or []:
+            cnt = len(c.get("evidence") or [])
             if c.get("id"):
-                c_ids.add(c["id"])
+                c_counts[c["id"]] = cnt
             if c.get("name"):
-                c_ids.add(slugify(c["name"]))
-    return p_ids, c_ids
+                c_counts[slugify(c["name"])] = cnt
+    return p_counts, c_counts
 
 
 def run_job(base_url: str, job: dict, force_refresh: bool = False) -> dict:
@@ -146,7 +148,7 @@ def run_job(base_url: str, job: dict, force_refresh: bool = False) -> dict:
 
 
 def main():
-    parser = argparse.ArgumentParser(description="PitchSignal League Seeder (batchMode = 4 Tavily credits/profile)")
+    parser = argparse.ArgumentParser(description="PitchSignal League Seeder (full 5-lane advanced depth = 10 Tavily credits/profile)")
     parser.add_argument("--roster", default="scripts/bundesliga_2026_27.json", help="Path to league roster JSON")
     parser.add_argument("--base-url", default=DEFAULT_BASE_URL, help="PitchSignal live API base URL")
     parser.add_argument("--club", default="", help="Filter clubs by substring (e.g. 'Bayern' or 'Dortmund')")
@@ -155,6 +157,7 @@ def main():
     parser.add_argument("--coaches-only", action="store_true", help="Only seed head coaches")
     parser.add_argument("--players-only", action="store_true", help="Only seed players")
     parser.add_argument("--concurrency", type=int, default=2, help="Parallel requests (default: 2)")
+    parser.add_argument("--upgrade-thin", type=int, default=0, help="Force re-scan existing profiles that have fewer than N quotes")
     parser.add_argument("--force", action="store_true", help="Re-scan even if already saved in Supabase")
     parser.add_argument("--dry-run", action="store_true", help="Show pending jobs & estimated Tavily credits without scanning")
     args = parser.parse_args()
@@ -178,11 +181,10 @@ def main():
         print("Safety check: pass --limit-clubs N, --club 'Name', --all, or --dry-run.")
         sys.exit(1)
 
-    print(f"\nPITCHSIGNAL SEEDER :: {league} ({season}) | {len(clubs)} club(s) selected")
+    print(f"\nPITCHSIGNAL SEEDER (FULL ADVANCED) :: {league} ({season}) | {len(clubs)} club(s) selected")
     print(f"Target API: {args.base_url}")
 
-    existing_players, existing_coaches = fetch_existing_ids(args.base_url)
-    print(f"Already stored in Supabase: {len(existing_players)//2 if existing_players else 0}+ players, {len(existing_coaches)//2 if existing_coaches else 0}+ coaches")
+    existing_players, existing_coaches = fetch_existing_counts(args.base_url)
 
     jobs = []
     skipped = 0
@@ -190,14 +192,18 @@ def main():
         club_name = c["club"]
         if not args.players_only and c.get("coach"):
             cid = slugify(c["coach"])
-            if not args.force and cid in existing_coaches:
+            exists = cid in existing_coaches
+            too_thin = exists and args.upgrade_thin > 0 and existing_coaches[cid] < args.upgrade_thin
+            if not args.force and exists and not too_thin:
                 skipped += 1
             else:
-                jobs.append({"kind": "coach", "name": c["coach"], "club": club_name, "league": league})
+                jobs.append({"kind": "coach", "name": c["coach"], "club": club_name, "league": league, "force": args.force or too_thin})
         if not args.coaches_only:
             for p in c.get("players") or []:
                 pid = slugify(p["name"])
-                if not args.force and pid in existing_players:
+                exists = pid in existing_players
+                too_thin = exists and args.upgrade_thin > 0 and existing_players[pid] < args.upgrade_thin
+                if not args.force and exists and not too_thin:
                     skipped += 1
                 else:
                     jobs.append({
@@ -206,16 +212,18 @@ def main():
                         "club": club_name,
                         "league": league,
                         "position": p.get("position", ""),
+                        "force": args.force or too_thin,
                     })
 
-    est_credits = len(jobs) * 4
+    est_credits = len(jobs) * 10
     est_cost = est_credits * 0.008
-    print(f"Pending new scans: {len(jobs)} | Already cached (skipped): {skipped}")
-    print(f"Estimated Tavily usage (batchMode = 4 credits/profile): ~{est_credits} credits (~${est_cost:.2f} PAYG)\n")
+    print(f"Pending scans: {len(jobs)} | Already strong (skipped): {skipped}")
+    print(f"Estimated Tavily usage (5 advanced lanes = 10 credits/profile): ~{est_credits} credits (~${est_cost:.2f} PAYG)\n")
 
     if args.dry_run or not jobs:
         for i, j in enumerate(jobs, 1):
-            print(f"  {i:3d}. [{j['kind'].upper():6s}] {j['name']} ({j['club']})")
+            tag = "UPGRADE" if j.get("force") else "NEW"
+            print(f"  {i:3d}. [{j['kind'].upper():6s}] {j['name']} ({j['club']}) [{tag}]")
         return
 
     ok_count = 0
@@ -223,7 +231,7 @@ def main():
     t_start = time.time()
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, min(4, args.concurrency))) as ex:
-        fut_map = {ex.submit(run_job, args.base_url, j, args.force): j for j in jobs}
+        fut_map = {ex.submit(run_job, args.base_url, j, bool(j.get("force"))): j for j in jobs}
         done = 0
         for fut in concurrent.futures.as_completed(fut_map):
             done += 1

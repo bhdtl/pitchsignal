@@ -58,11 +58,11 @@ def discover_coach_sources(
     exclude_urls: set[str] | None = None,
     batch_mode: bool = False,
 ) -> list[dict]:
-    """5-lane parallel discovery (or 4-lane basic batch_mode using only 4 Tavily credits)."""
+    """5-lane parallel discovery (full advanced depth for maximum quote quality)."""
     exclude = {u.strip().lower() for u in (exclude_urls or set()) if u}
     last_name = coach_name.strip().split()[-1].lower()
     recent_days = days if days else 365
-    depth = "basic" if batch_mode else "advanced"
+    depth = "advanced"
 
     lane_specs = [
         (
@@ -109,21 +109,18 @@ def discover_coach_sources(
                 search_depth=depth,
             ),
         ),
+        (
+            "friction",
+            lambda: tavily_search(
+                f'"{coach_name}" Kritik OR Niederlage OR Frust OR "after defeat" OR "criticises" OR "defends" OR Kabine',
+                max_results=6,
+                exclude_domains=EXCLUDED_PRESS_DOMAINS,
+                include_raw_content=False,
+                days=days,
+                search_depth=depth,
+            ),
+        ),
     ]
-    if not batch_mode:
-        lane_specs.append(
-            (
-                "friction",
-                lambda: tavily_search(
-                    f'"{coach_name}" Kritik OR Niederlage OR Frust OR "after defeat" OR "criticises" OR "defends" OR Kabine',
-                    max_results=6,
-                    exclude_domains=EXCLUDED_PRESS_DOMAINS,
-                    include_raw_content=False,
-                    days=days,
-                    search_depth=depth,
-                ),
-            )
-        )
 
     if get_youtube_api_key():
         lane_specs.append(("yt_api", lambda: youtube_data_api_search(coach_name, days=days)))
