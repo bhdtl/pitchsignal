@@ -21,6 +21,48 @@ function getTopTraits(player) {
     .slice(0, 3);
 }
 
+function getLeadership(player) {
+  if (player.leadership && typeof player.leadership.score === 'number') {
+    return player.leadership;
+  }
+  const tr = player.traits || {};
+  const acc = Number(tr.accountability ?? 65);
+  const cou = Number(tr.courage ?? 65);
+  const team = Number(tr.teamOrientation ?? 65);
+  const comp = Number(tr.composure ?? 65);
+  const med = Number(tr.mediaDiscipline ?? 65);
+  const vol = Number(tr.volatility ?? 40);
+  let raw = acc * 0.28 + cou * 0.24 + team * 0.22 + comp * 0.16 + med * 0.1;
+  if (vol > 65) raw -= (vol - 65) * 0.35;
+  const score = Math.max(0, Math.min(100, Math.round(raw)));
+  const tier = score >= 82 ? 'captain' : score >= 72 ? 'core' : score >= 60 ? 'emerging' : 'individual';
+  const labels = {
+    captain: { en: 'CAPTAIN MATERIAL', de: 'KAPITÄNS-KALIBER' },
+    core: { en: 'LEADERSHIP CORE', de: 'FÜHRUNGSACHSE' },
+    emerging: { en: 'EMERGING VOICE', de: 'WACHSENDE STIMME' },
+    individual: { en: 'INDIVIDUAL FOCUS', de: 'EINZELSPIELER-FOKUS' },
+  };
+  const lossComp = Number(player.contextEmotionality?.loss?.composure ?? comp);
+  const winComp = Number(player.contextEmotionality?.win?.composure ?? comp);
+  const weRatio = Number(player.lexicon?.weRatio ?? team);
+  return {
+    score,
+    tier,
+    label: labels[tier],
+    vocalAuthority: Math.round(cou * 0.6 + acc * 0.4),
+    crisisStability: lossComp,
+    crisisDelta: lossComp - winComp,
+    collectiveAlignment: Math.round(team * 0.65 + weRatio * 0.35),
+  };
+}
+
+function leadershipColor(tier) {
+  if (tier === 'captain') return 'var(--accent-emerald)';
+  if (tier === 'core') return 'var(--accent-sky)';
+  if (tier === 'emerging') return 'var(--accent-amber)';
+  return 'var(--text-secondary)';
+}
+
 const ICONS = {
   radar: `<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><line x1="12" y1="3" x2="12" y2="12"/><line x1="12" y1="12" x2="18.5" y2="8"/></svg>`,
   grid: `<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>`,
@@ -28,6 +70,12 @@ const ICONS = {
   compare: `<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="12" y1="3" x2="12" y2="21"/><polyline points="6 8 3 12 6 16"/><polyline points="18 8 21 12 18 16"/></svg>`,
   search: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>`,
   print: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>`,
+  refresh: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>`,
+  bookmark: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>`,
+  bookmarkFilled: `<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.5"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>`,
+  plus: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>`,
+  swap: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="16 3 21 8 16 13"/><line x1="21" y1="8" x2="9" y2="8"/><polyline points="8 21 3 16 8 11"/><line x1="3" y1="16" x2="15" y2="16"/></svg>`,
+  trash: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>`,
 };
 
 export function renderSidebar(state) {
@@ -171,6 +219,8 @@ export function renderTopbar(state) {
 export function renderPlayerCard(player, lang) {
   const topTraits = getTopTraits(player);
   const srcCount = totalSources(player);
+  const lead = getLeadership(player);
+  const leadCol = leadershipColor(lead.tier);
 
   return `
     <article class="player-card">
@@ -209,6 +259,13 @@ export function renderPlayerCard(player, lang) {
 
       <div class="kv-rows">
         <div class="kv-row">
+          <span class="kv-key">${lang === 'de' ? 'FÜHRUNGS-RATING' : 'LEADERSHIP'}</span>
+          <span class="kv-val" style="display:flex;align-items:center;gap:8px;">
+            <strong style="color:${leadCol}">${lead.score}/100</strong>
+            <span style="color:var(--text-muted);font-size:10px;">${esc(lead.label[lang])}</span>
+          </span>
+        </div>
+        <div class="kv-row">
           <span class="kv-key">${lang === 'de' ? 'QUELLENBASIS' : 'SOURCES'}</span>
           <span class="kv-val">${srcCount} ${esc(t(lang, 'directory.sources'))} (${player.sourcesBreakdown.youtube} YT · ${player.sourcesBreakdown.press} Press)</span>
         </div>
@@ -225,10 +282,12 @@ export function renderPlayerCard(player, lang) {
       <div class="player-card-actions">
         <div style="display:flex;gap:6px;">
           <button class="btn" style="padding:5px 9px;font-size:11.5px;" data-action="toggle-track" data-id="${esc(player.id)}">
-            ${player.tracked ? '★ ' + esc(t(lang, 'directory.tracked')) : '☆ ' + esc(t(lang, 'directory.track'))}
+            ${player.tracked ? ICONS.bookmarkFilled : ICONS.bookmark}
+            <span>${player.tracked ? esc(t(lang, 'directory.tracked')) : esc(t(lang, 'directory.track'))}</span>
           </button>
           <button class="btn btn-ghost" style="padding:5px 9px;font-size:11.5px;" data-action="compare-with" data-id="${esc(player.id)}">
-            ${esc(t(lang, 'directory.compare'))}
+            ${ICONS.swap}
+            <span>${esc(t(lang, 'directory.compare'))}</span>
           </button>
         </div>
         <button class="btn btn-emerald" style="padding:5px 10px;font-size:11.5px;" data-action="open-player" data-id="${esc(player.id)}">
@@ -551,6 +610,8 @@ export function renderDossier(state) {
   const srcTotal = totalSources(player);
   const recent12m = player.sourcesBreakdown?.recent12m ?? player.evidence.filter((e) => e.within12m).length;
   const registry = player.sourceRegistry || [];
+  const lead = getLeadership(player);
+  const leadCol = leadershipColor(lead.tier);
   const filteredEvidence = player.evidence.filter((ev) => {
     if (dossierUi.timeframe === '12m' && !ev.within12m) return false;
     if (dossierUi.sourceFilter !== 'all' && ev.sourceType !== dossierUi.sourceFilter) return false;
@@ -591,22 +652,23 @@ export function renderDossier(state) {
 
         <div class="dossier-actions">
           <button class="btn ${dossierUi.syncing ? '' : 'btn-emerald'}" data-action="sync-player" data-id="${esc(player.id)}" ${dossierUi.syncing ? 'disabled' : ''}>
-            ↻ ${esc(dossierUi.syncing ? t(lang, 'dossier.syncing') : t(lang, 'dossier.syncBtn'))}
-          </button>
-          <button class="btn" data-action="deep-rescan" data-name="${esc(player.name)}" ${dossierUi.syncing ? 'disabled' : ''} title="${lang === 'de' ? 'Kompletter 5-Lane Tiefen-Rescan' : 'Full 5-lane deep rescan'}">
-            ⚡ ${lang === 'de' ? 'Tiefen-Rescan' : 'Deep Rescan'}
+            ${ICONS.refresh}
+            <span>${esc(dossierUi.syncing ? t(lang, 'dossier.syncing') : t(lang, 'dossier.syncBtn'))}</span>
           </button>
           <button class="btn" data-action="toggle-track" data-id="${esc(player.id)}">
-            ${player.tracked ? '★ ' + esc(t(lang, 'dossier.trackingBtn')) : '☆ ' + esc(t(lang, 'dossier.trackBtn'))}
+            ${player.tracked ? ICONS.bookmarkFilled : ICONS.bookmark}
+            <span>${player.tracked ? esc(t(lang, 'dossier.trackingBtn')) : esc(t(lang, 'dossier.trackBtn'))}</span>
           </button>
           <button class="btn" data-action="open-add-source">
-            + ${esc(t(lang, 'dossier.addSourceBtn'))}
+            ${ICONS.plus}
+            <span>${esc(t(lang, 'dossier.addSourceBtn'))}</span>
           </button>
           <button class="btn" data-action="compare-with" data-id="${esc(player.id)}">
-            ⇄ ${esc(t(lang, 'dossier.compareBtn'))}
+            ${ICONS.swap}
+            <span>${esc(t(lang, 'dossier.compareBtn'))}</span>
           </button>
-          <button class="btn btn-ghost" style="color:var(--accent-coral);" data-action="delete-player" data-id="${esc(player.id)}" title="${lang === 'de' ? 'Profil löschen' : 'Delete profile'}">
-            ✕
+          <button class="btn btn-ghost" style="color:var(--text-muted);padding:7px 9px;" data-action="delete-player" data-id="${esc(player.id)}" title="${lang === 'de' ? 'Profil löschen' : 'Delete profile'}">
+            ${ICONS.trash}
           </button>
         </div>
       </div>
@@ -640,17 +702,38 @@ export function renderDossier(state) {
         <div class="mono-label">${esc(t(lang, 'dossier.execSummary'))}</div>
         <p class="verdict-text">${esc(player.executiveSummary[lang])}</p>
 
-        <div class="confidence-grid">
-          <div class="confidence-box">
-            <div class="mono-label">${esc(t(lang, 'dossier.confidenceLabel'))}</div>
-            <div style="font-family:var(--font-mono);font-size:16px;font-weight:700;margin-top:4px;color:var(--accent-emerald);">
-              ${esc(t(lang, `confidenceLevels.${player.confidence}`))}
+        <div class="leadership-panel">
+          <div class="leadership-head">
+            <div>
+              <div class="mono-label">${lang === 'de' ? 'FÜHRUNGS-RATING · LEADERSHIP INDEX' : 'LEADERSHIP INDEX'}</div>
+              <div class="leadership-score-row">
+                <span class="leadership-score" style="color:${leadCol}">${lead.score}</span>
+                <span class="leadership-max">/100</span>
+                <span class="pill" style="color:${leadCol};border-color:${leadCol};background:transparent;">${esc(lead.label[lang])}</span>
+              </div>
             </div>
-          </div>
-          <div class="confidence-box">
-            <div class="mono-label">${esc(t(lang, 'dossier.sampleBreakdown'))}</div>
-            <div style="font-family:var(--font-mono);font-size:14px;font-weight:600;margin-top:5px;">
-              ${player.sourcesBreakdown.youtube} YT · ${player.sourcesBreakdown.press} Press · ${player.sourcesBreakdown.pk} PK
+            <div class="leadership-sub-grid">
+              <div class="leadership-sub">
+                <div class="leadership-sub-head">
+                  <span class="mono-label" style="font-size:9.5px;">${lang === 'de' ? 'VERBALE PRÄSENZ' : 'VOCAL AUTHORITY'}</span>
+                  <span class="mono-label" style="color:var(--text-primary)">${lead.vocalAuthority}</span>
+                </div>
+                <div class="bar-track"><div class="bar-fill" style="width:${lead.vocalAuthority}%;background:var(--accent-amber)"></div></div>
+              </div>
+              <div class="leadership-sub">
+                <div class="leadership-sub-head">
+                  <span class="mono-label" style="font-size:9.5px;">${lang === 'de' ? 'KRISEN-STABILITÄT' : 'CRISIS STABILITY'}</span>
+                  <span class="mono-label" style="color:var(--text-primary)">${lead.crisisStability}</span>
+                </div>
+                <div class="bar-track"><div class="bar-fill" style="width:${lead.crisisStability}%;background:var(--accent-emerald)"></div></div>
+              </div>
+              <div class="leadership-sub">
+                <div class="leadership-sub-head">
+                  <span class="mono-label" style="font-size:9.5px;">${lang === 'de' ? 'TEAM-BINDUNG' : 'COLLECTIVE ALIGNMENT'}</span>
+                  <span class="mono-label" style="color:var(--text-primary)">${lead.collectiveAlignment}</span>
+                </div>
+                <div class="bar-track"><div class="bar-fill" style="width:${lead.collectiveAlignment}%;background:var(--accent-sky)"></div></div>
+              </div>
             </div>
           </div>
         </div>
@@ -1041,6 +1124,25 @@ export function renderCompare(state) {
             </tr>
           </thead>
           <tbody>
+            ${(() => {
+              const lA = getLeadership(playerA).score;
+              const lB = getLeadership(playerB).score;
+              const lDiff = lA - lB;
+              const lDiffStr = lDiff > 0 ? `+${lDiff}` : `${lDiff}`;
+              return `
+                <tr style="background:var(--bg-inset);">
+                  <td>
+                    <span style="display:inline-flex;align-items:center;gap:7px;font-weight:600;">
+                      <span class="trait-square" style="background:var(--accent-emerald)"></span>
+                      <span>${lang === 'de' ? 'Führungs-Rating (Leadership)' : 'Leadership Index'}</span>
+                    </span>
+                  </td>
+                  <td class="num" style="color:var(--accent-emerald)">${lA}</td>
+                  <td class="num" style="color:var(--accent-canary)">${lB}</td>
+                  <td class="num" style="color:${lDiff === 0 ? 'var(--text-muted)' : lDiff > 0 ? 'var(--accent-emerald)' : 'var(--accent-canary)'}">${lDiffStr}</td>
+                </tr>
+              `;
+            })()}
             ${TRAIT_META.map((tr) => {
               const a = playerA.traits[tr.key];
               const b = playerB.traits[tr.key];
@@ -1182,7 +1284,7 @@ export function renderModals(state) {
               cmdQuery.trim()
                 ? `
               <button class="cmd-item" style="color:var(--accent-canary);" data-action="quick-scan" data-name="${esc(cmdQuery.trim())}">
-                <span>⚡ ${esc(t(lang, 'modal.cmdScanNew'))} "<strong>${esc(cmdQuery.trim())}</strong>"</span>
+                <span>→ ${esc(t(lang, 'modal.cmdScanNew'))} "<strong>${esc(cmdQuery.trim())}</strong>"</span>
                 <span class="kbd">ENTER</span>
               </button>
             `

@@ -792,6 +792,56 @@ def discover_player_sources(player_name: str, days: int | None = None, exclude_u
     return final_sources
 
 
+def compute_leadership_profile(traits: dict, context_emotionality: dict, lexicon: dict) -> dict:
+    """Deterministic, reproducible executive Leadership Rating (0-100) + dressing-room tier."""
+    accountability = clamp_score(traits.get("accountability"), 65)
+    courage = clamp_score(traits.get("courage"), 65)
+    team = clamp_score(traits.get("teamOrientation"), 65)
+    composure = clamp_score(traits.get("composure"), 65)
+    media = clamp_score(traits.get("mediaDiscipline"), 65)
+    volatility = clamp_score(traits.get("volatility"), 40)
+
+    raw_score = (
+        accountability * 0.28
+        + courage * 0.24
+        + team * 0.22
+        + composure * 0.16
+        + media * 0.10
+    )
+    # Controlled volatility penalty so impulsive profiles don't inflate Captaincy scores
+    if volatility > 65:
+        raw_score -= (volatility - 65) * 0.35
+
+    score = clamp_score(raw_score, 65)
+
+    if score >= 82:
+        tier = "captain"
+        label = {"en": "CAPTAIN MATERIAL", "de": "KAPITÄNS-KALIBER"}
+    elif score >= 72:
+        tier = "core"
+        label = {"en": "LEADERSHIP CORE", "de": "FÜHRUNGSACHSE"}
+    elif score >= 60:
+        tier = "emerging"
+        label = {"en": "EMERGING VOICE", "de": "WACHSENDE STIMME"}
+    else:
+        tier = "individual"
+        label = {"en": "INDIVIDUAL FOCUS", "de": "EINZELSPIELER-FOKUS"}
+
+    loss_comp = clamp_score((context_emotionality.get("loss") or {}).get("composure"), composure)
+    win_comp = clamp_score((context_emotionality.get("win") or {}).get("composure"), composure)
+    we_ratio = clamp_score(lexicon.get("weRatio"), team)
+
+    return {
+        "score": score,
+        "tier": tier,
+        "label": label,
+        "vocalAuthority": clamp_score(round(courage * 0.6 + accountability * 0.4), courage),
+        "crisisStability": loss_comp,
+        "crisisDelta": loss_comp - win_comp,
+        "collectiveAlignment": clamp_score(round(team * 0.65 + we_ratio * 0.35), team),
+    }
+
+
 def compute_corpus_telemetry(sources: list[dict]) -> dict:
     """Deterministic pronoun & sample telemetry extracted directly from raw source corpus."""
     corpus = " ".join(s.get("content", "") for s in sources)
@@ -1141,6 +1191,8 @@ def synthesize_dossier(player_name: str, discovered_sources: list[dict], existin
     gflags = raw.get("greenFlags") or {"en": [], "de": []}
     rflags = raw.get("redFlags") or {"en": [], "de": []}
 
+    leadership = compute_leadership_profile(traits, context_emotionality, lexicon)
+
     dossier = {
         "id": player_id,
         "name": player_name.strip(),
@@ -1168,6 +1220,7 @@ def synthesize_dossier(player_name: str, discovered_sources: list[dict], existin
             "registry": source_registry,
         },
         "sourceRegistry": source_registry,
+        "leadership": leadership,
         "traits": traits,
         "lexicon": lexicon,
         "contextEmotionality": context_emotionality,
@@ -1237,6 +1290,11 @@ class SupabaseStore:
                 }
                 for e in evidence
             ]
+        leadership = compute_leadership_profile(
+            row.get("traits") or {},
+            row.get("context_emotionality") or {},
+            row.get("lexicon") or {},
+        )
         return {
             "id": row["id"],
             "name": row["name"],
@@ -1258,6 +1316,7 @@ class SupabaseStore:
             "lastCheckedAt": row.get("last_checked_at"),
             "sourcesBreakdown": sb,
             "sourceRegistry": registry,
+            "leadership": leadership,
             "traits": row["traits"],
             "lexicon": row["lexicon"],
             "contextEmotionality": row["context_emotionality"],

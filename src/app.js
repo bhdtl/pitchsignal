@@ -397,11 +397,6 @@ document.addEventListener('click', (e) => {
     return;
   }
 
-  if (action === 'deep-rescan') {
-    runDiscoveryScan(actionEl.dataset.name, true);
-    return;
-  }
-
   if (action === 'filter-trait') {
     const tr = actionEl.dataset.trait;
     state.dossierUi.traitFilter = state.dossierUi.traitFilter === tr ? '' : tr;

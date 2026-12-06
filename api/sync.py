@@ -38,9 +38,22 @@ class handler(BaseHTTPRequestHandler):
             for ev in existing["evidence"]:
                 if ev.get("url"):
                     exclude_urls.add(ev["url"])
+        if existing and existing.get("sourceRegistry"):
+            for r in existing["sourceRegistry"]:
+                if r.get("url"):
+                    exclude_urls.add(r["url"])
 
-        # Incremental Delta Search (last 30 days only, excluding already indexed URLs)
-        new_sources = discover_player_sources(player_name, days=30, exclude_urls=exclude_urls)
+        existing_total = len(existing.get("sourceRegistry") or []) if existing else len(exclude_urls)
+
+        # Smart Sync:
+        # - If profile has thin coverage (<10 sources), automatically run full 5-lane deep expansion
+        # - Otherwise run fast 30-day incremental delta check (0 LLM credits if no new interviews)
+        is_deep_upgrade = existing_total < 10
+        new_sources = discover_player_sources(
+            player_name,
+            days=None if is_deep_upgrade else 30,
+            exclude_urls=set() if is_deep_upgrade else exclude_urls,
+        )
 
         if not new_sources:
             if store.configured and existing:
@@ -56,7 +69,11 @@ class handler(BaseHTTPRequestHandler):
             )
             return
 
-        dossier, err = synthesize_dossier(player_name, new_sources, existing_dossier=existing)
+        dossier, err = synthesize_dossier(
+            player_name,
+            new_sources,
+            existing_dossier=None if is_deep_upgrade else existing,
+        )
         if err or not dossier:
             send_json(self, 502, {"error": err or "Delta synthesis failed."})
             return

@@ -1107,6 +1107,55 @@ button {
   padding: 10px 12px;
 }
 
+.leadership-panel {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.leadership-head {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 24px;
+  align-items: center;
+}
+
+.leadership-score-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-top: 6px;
+  flex-wrap: wrap;
+}
+
+.leadership-score {
+  font-family: var(--font-mono);
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+
+.leadership-max {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-right: 4px;
+}
+
+.leadership-sub-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.leadership-sub-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 4px;
+}
+
 .flags-stack {
   display: flex;
   flex-direction: column;
@@ -1786,6 +1835,7 @@ button {
   }
   .overview-grid,
   .verdict-grid,
+  .leadership-head,
   .analytics-grid,
   .telemetry-grid,
   .compare-grid,
