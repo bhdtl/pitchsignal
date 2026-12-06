@@ -28,6 +28,7 @@ import {
   persistTrackToggle,
   syncPlayerLive,
 } from './services/api.js';
+import { classifyCoachArchetype, classifyPlayerArchetype } from './services/archetypes.js';
 import { extractClubsFromData } from './services/chemistry.js';
 
 const CHEM_PREFS_KEY = 'pitchsignal_club_prefs';
@@ -93,6 +94,7 @@ const state = {
     position: 'all',
     risk: 'all',
     freshness: 'all',
+    archetype: 'all',
   },
   dossierUi: {
     timeframe: 'all',
@@ -268,6 +270,8 @@ async function runChemistryBrief() {
   try {
     const clubs = extractClubsFromData(state.players, state.coaches);
     const activeClub = clubs.find((c) => c.id === state.chemistryUi.clubId);
+    const candArch = classifyPlayerArchetype(candidate);
+    const coachArch = coach ? classifyCoachArchetype(coach) : null;
     const res = await generateChemistryBriefLive({
       candidateId: candidate.id,
       clubName: activeClub?.name || '',
@@ -275,6 +279,8 @@ async function runChemistryBrief() {
       squadIds: squad.map((s) => s.id),
       mediaPressure: state.chemistryUi.mediaPressure,
       targetRole: state.chemistryUi.targetRole,
+      candidateArchetypeCode: `${candArch.primary.code} (${candArch.primary.name.en})`,
+      coachArchetypeCode: coachArch ? `${coachArch.primary.code} (${coachArch.primary.name.en})` : '',
       candidatePayload: candidate,
       coachPayload: coach,
       squadPayload: squad,

@@ -275,11 +275,18 @@ class handler(BaseHTTPRequestHandler):
 
         scores = compute_chemistry_scores(candidate, coach, squad, media_pressure, target_role)
 
+        candidate_arch = str(body.get("candidateArchetypeCode") or "").strip()
+        coach_arch = str(body.get("coachArchetypeCode") or "").strip()
+
         context_payload = {
             "targetClub": club_name or (coach.get("club") if coach else "Custom Club Simulation"),
             "clubSettings": {
                 "mediaPressure": media_pressure,
                 "targetRole": target_role,
+            },
+            "pitchSignalTypePairing": {
+                "candidateType": candidate_arch or None,
+                "coachType": coach_arch or None,
             },
             "calculatedScores": scores,
             "candidate": {

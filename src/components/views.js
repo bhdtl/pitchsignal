@@ -1,5 +1,14 @@
 import { COACH_DIM_META, TRAIT_META } from '../data/players.js';
 import { t } from '../i18n/translations.js';
+import {
+  COACH_ARCHETYPES,
+  PLAYER_ARCHETYPES,
+  PLAYER_ARCHETYPE_LIST,
+  analyzeSquadArchetypeMix,
+  classifyCoachArchetype,
+  classifyPlayerArchetype,
+  getPlayerCoachTypeMatch,
+} from '../services/archetypes.js';
 import { computeLiveChemistry, extractClubsFromData } from '../services/chemistry.js';
 import { renderCoachRadarSvg, renderContextBars, renderRadarSvg } from './charts.js';
 import { renderSearchPicker } from './picker.js';
@@ -250,13 +259,14 @@ export function renderPlayerCard(player, lang) {
   const srcCount = totalSources(player);
   const lead = getLeadership(player);
   const leadCol = leadershipColor(lead.tier);
+  const { primary: arch, secondary: secArch } = classifyPlayerArchetype(player);
 
   return `
     <article class="player-card">
       <div class="player-card-top" data-action="open-player" data-id="${esc(player.id)}">
         <div class="player-card-head">
           <div class="player-id-wrap">
-            <div class="avatar-box" style="border-color:${player.archetypeColor}66">${esc(player.initials)}</div>
+            <div class="avatar-box" style="border-color:${arch.color}66">${esc(player.initials)}</div>
             <div>
               <div class="player-name">${esc(player.name)}</div>
               <div class="player-meta">${esc(player.position)} · ${esc(player.club)} · ${player.age}</div>
@@ -265,9 +275,12 @@ export function renderPlayerCard(player, lang) {
           <span class="pill pill-${esc(player.riskLevel)}">${esc(t(lang, `riskLevels.${player.riskLevel}`))}</span>
         </div>
 
-        <div style="margin-top:6px;">
-          <span class="mono-label" style="color:${player.archetypeColor};font-size:10px;">
-            ● ${esc(player.archetype[lang])}
+        <div style="margin-top:8px;display:flex;align-items:center;flex-wrap:wrap;gap:6px;">
+          <span class="type-code-pill" style="color:${arch.color};border-color:${arch.color}55;background:${arch.color}14;">
+            <strong>${arch.code}</strong> · ${esc(arch.name[lang])}
+          </span>
+          <span class="mono-label" style="font-size:9.5px;color:var(--text-muted);">
+            + ${secArch.code}
           </span>
         </div>
 
@@ -534,8 +547,10 @@ export function renderDirectory(state) {
     if (dirFilters.position !== 'all' && p.position !== dirFilters.position) return false;
     if (dirFilters.risk !== 'all' && p.riskLevel !== dirFilters.risk) return false;
     if (dirFilters.freshness !== 'all' && p.freshness !== dirFilters.freshness) return false;
+    const arch = classifyPlayerArchetype(p).primary;
+    if (dirFilters.archetype && dirFilters.archetype !== 'all' && arch.code !== dirFilters.archetype) return false;
     if (q) {
-      const hay = `${p.name} ${p.club} ${p.archetype.en} ${p.archetype.de} ${p.position}`.toLowerCase();
+      const hay = `${p.name} ${p.club} ${arch.code} ${arch.name.en} ${arch.name.de} ${p.position}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -608,6 +623,21 @@ export function renderDirectory(state) {
           </div>
         </div>
       </div>
+      <div class="filter-archetype-row">
+        <span class="mono-label">${lang === 'de' ? 'SPIELERTYP' : 'ARCHETYPE'}</span>
+        <div class="filter-tags" style="margin-top:0;">
+          <button class="filter-tag ${!dirFilters.archetype || dirFilters.archetype === 'all' ? 'active' : ''}" data-action="dir-filter" data-key="archetype" data-val="all">
+            ${esc(t(lang, 'directory.all'))}
+          </button>
+          ${PLAYER_ARCHETYPE_LIST.map(
+            (a) => `
+            <button class="filter-tag ${dirFilters.archetype === a.code ? 'active' : ''}" data-action="dir-filter" data-key="archetype" data-val="${a.code}" title="${esc(a.desc[lang])}">
+              ${a.code} · ${esc(a.name[lang])}
+            </button>
+          `
+          ).join('')}
+        </div>
+      </div>
     </div>
 
     ${
@@ -649,6 +679,7 @@ export function renderDossier(state) {
   const registry = player.sourceRegistry || [];
   const lead = getLeadership(player);
   const leadCol = leadershipColor(lead.tier);
+  const { primary: pArch, secondary: pSecArch } = classifyPlayerArchetype(player);
   const filteredEvidence = player.evidence.filter((ev) => {
     if (dossierUi.timeframe === '12m' && !ev.within12m) return false;
     if (dossierUi.sourceFilter !== 'all' && ev.sourceType !== dossierUi.sourceFilter) return false;
@@ -670,12 +701,15 @@ export function renderDossier(state) {
     <section class="dossier-header">
       <div class="dossier-header-top">
         <div class="dossier-identity">
-          <div class="avatar-lg" style="border-color:${player.archetypeColor}88">${esc(player.initials)}</div>
+          <div class="avatar-lg" style="border-color:${pArch.color}88">${esc(player.initials)}</div>
           <div>
             <div class="dossier-name-row">
               <h1 class="dossier-name">${esc(player.name)}</h1>
-              <span class="pill" style="color:${player.archetypeColor};border-color:${player.archetypeColor}55;background:${player.archetypeColor}16;">
-                ● ${esc(player.archetype[lang])}
+              <span class="type-code-pill" style="color:${pArch.color};border-color:${pArch.color}55;background:${pArch.color}16;font-size:10.5px;">
+                <strong>${pArch.code}</strong> · ${esc(pArch.name[lang])}
+              </span>
+              <span class="pill" title="${lang === 'de' ? 'Sekundäre Tendenz' : 'Secondary Tendency'}">
+                + ${pSecArch.code} · ${esc(pSecArch.name[lang])}
               </span>
               <span class="pill pill-${esc(player.riskLevel)}">
                 ${esc(t(lang, `riskLevels.${player.riskLevel}`))}
@@ -775,6 +809,31 @@ export function renderDossier(state) {
                 </div>
                 <div class="bar-track"><div class="bar-fill" style="width:${lead.collectiveAlignment}%;background:var(--accent-sky)"></div></div>
               </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="type-compat-strip">
+          <div class="type-compat-item">
+            <span class="mono-label" style="font-size:9.5px;">${lang === 'de' ? 'PASST ZU TRAINER-TYP' : 'IDEAL COACH TYPES'}</span>
+            <div class="type-compat-tags">
+              ${pArch.idealCoaches
+                .map((cCode) => {
+                  const ca = COACH_ARCHETYPES[cCode];
+                  return `<span class="type-mini" style="border-color:${ca.color}55;color:${ca.color};"><strong>${ca.code}</strong> ${esc(ca.name[lang])}</span>`;
+                })
+                .join('')}
+            </div>
+          </div>
+          <div class="type-compat-item">
+            <span class="mono-label" style="font-size:9.5px;">${lang === 'de' ? 'BESTE KABINEN-PARTNER' : 'BEST SQUAD PARTNERS'}</span>
+            <div class="type-compat-tags">
+              ${pArch.idealPartners
+                .map((pCode) => {
+                  const pa = PLAYER_ARCHETYPES[pCode];
+                  return `<span class="type-mini" style="border-color:${pa.color}55;color:${pa.color};"><strong>${pa.code}</strong> ${esc(pa.name[lang])}</span>`;
+                })
+                .join('')}
             </div>
           </div>
         </div>
@@ -1417,13 +1476,14 @@ function renderCoachCard(coach, lang) {
     .slice(0, 3);
   const sb = coach.sourcesBreakdown || { youtube: 0, press: 0, pk: 0 };
   const srcCount = (sb.youtube || 0) + (sb.press || 0) + (sb.pk || 0);
+  const { primary: cArch, secondary: cSecArch } = classifyCoachArchetype(coach);
 
   return `
     <article class="player-card">
       <div class="player-card-top" data-action="open-coach" data-id="${esc(coach.id)}">
         <div class="player-card-head">
           <div class="player-id-wrap">
-            <div class="avatar-box" style="border-color:${coach.archetypeColor}66">${esc(coach.initials)}</div>
+            <div class="avatar-box" style="border-color:${cArch.color}66">${esc(coach.initials)}</div>
             <div>
               <div class="player-name">${esc(coach.name)}</div>
               <div class="player-meta">${esc(coach.club)} · ${esc(coach.league)} · ${coach.age}</div>
@@ -1432,10 +1492,11 @@ function renderCoachCard(coach, lang) {
           <span class="pill pill-${esc(coach.riskLevel)}">${esc(t(lang, `riskLevels.${coach.riskLevel}`))}</span>
         </div>
 
-        <div style="margin-top:6px;">
-          <span class="mono-label" style="color:${coach.archetypeColor};font-size:10px;">
-            ● ${esc(coach.archetype[lang])}
+        <div style="margin-top:8px;display:flex;align-items:center;flex-wrap:wrap;gap:6px;">
+          <span class="type-code-pill" style="color:${cArch.color};border-color:${cArch.color}55;background:${cArch.color}14;">
+            <strong>${cArch.code}</strong> · ${esc(cArch.name[lang])}
           </span>
+          <span class="mono-label" style="font-size:9.5px;color:var(--text-muted);">+ ${cSecArch.code}</span>
         </div>
 
         <div class="trait-chip-row">
@@ -1583,6 +1644,7 @@ export function renderCoachDossier(state) {
   const recent12m = sb.recent12m ?? (coach.evidence || []).filter((e) => e.within12m).length;
   const registry = coach.sourceRegistry || [];
   const dims = coach.dimensions || {};
+  const { primary: cArch, secondary: cSecArch } = classifyCoachArchetype(coach);
 
   const filteredEvidence = (coach.evidence || []).filter((ev) => {
     if (coachUi.timeframe === '12m' && !ev.within12m) return false;
@@ -1597,13 +1659,14 @@ export function renderCoachDossier(state) {
     <section class="dossier-header">
       <div class="dossier-header-top">
         <div class="dossier-identity">
-          <div class="avatar-lg" style="border-color:${coach.archetypeColor}88">${esc(coach.initials)}</div>
+          <div class="avatar-lg" style="border-color:${cArch.color}88">${esc(coach.initials)}</div>
           <div>
             <div class="dossier-name-row">
               <h1 class="dossier-name">${esc(coach.name)}</h1>
-              <span class="pill" style="color:${coach.archetypeColor};border-color:${coach.archetypeColor}55;background:${coach.archetypeColor}16;">
-                ● ${esc(coach.archetype[lang])}
+              <span class="type-code-pill" style="color:${cArch.color};border-color:${cArch.color}55;background:${cArch.color}16;font-size:10.5px;">
+                <strong>${cArch.code}</strong> · ${esc(cArch.name[lang])}
               </span>
+              <span class="pill">+ ${cSecArch.code} · ${esc(cSecArch.name[lang])}</span>
               <span class="pill pill-${esc(coach.riskLevel)}">
                 ${esc(t(lang, `riskLevels.${coach.riskLevel}`))}
               </span>
@@ -1662,6 +1725,37 @@ export function renderCoachDossier(state) {
           <div class="marker-chips" style="margin-top:8px;">
             ${(coach.communicationMarkers?.[lang] || []).map((m) => `<span class="marker-chip">${esc(m)}</span>`).join('')}
           </div>
+        </div>
+
+        <div class="type-compat-strip">
+          <div class="type-compat-item">
+            <span class="mono-label" style="font-size:9.5px;">${lang === 'de' ? 'IDEALE SPIELERTYPEN' : 'IDEAL PLAYER TYPES'}</span>
+            <div class="type-compat-tags">
+              ${cArch.idealPlayers
+                .map((pCode) => {
+                  const pa = PLAYER_ARCHETYPES[pCode];
+                  return `<span class="type-mini" style="border-color:${pa.color}55;color:${pa.color};"><strong>${pa.code}</strong> ${esc(pa.name[lang])}</span>`;
+                })
+                .join('')}
+            </div>
+          </div>
+          ${
+            cArch.frictionPlayers.length
+              ? `
+            <div class="type-compat-item">
+              <span class="mono-label" style="font-size:9.5px;">${lang === 'de' ? 'MÖGLICHE REIBUNG' : 'FRICTION TYPES'}</span>
+              <div class="type-compat-tags">
+                ${cArch.frictionPlayers
+                  .map((pCode) => {
+                    const pa = PLAYER_ARCHETYPES[pCode];
+                    return `<span class="type-mini" style="border-color:var(--accent-coral-border);color:var(--accent-coral);"><strong>${pa.code}</strong> ${esc(pa.name[lang])}</span>`;
+                  })
+                  .join('')}
+              </div>
+            </div>
+          `
+              : ''
+          }
         </div>
       </div>
 
@@ -1983,6 +2077,12 @@ export function renderChemistry(state) {
     chemistryUi.targetRole,
     lang
   );
+  const candArch = classifyPlayerArchetype(candidate);
+  const coachArch = coach ? classifyCoachArchetype(coach) : null;
+  const typePairing = coachArch
+    ? getPlayerCoachTypeMatch(candArch.primary.code, coachArch.primary.code, lang)
+    : null;
+  const squadMix = analyzeSquadArchetypeMix(selectedSquad, candidate, lang);
   const tierCol = chemTierColor(chem.tier);
   const brief =
     chemistryUi.brief &&
@@ -2011,15 +2111,18 @@ export function renderChemistry(state) {
     })),
   ];
 
-  const candidateItems = players.map((p) => ({
-    id: p.id,
-    title: p.name,
-    subtitle: `${p.club} · ${p.age}`,
-    badge: p.position,
-    initials: p.initials,
-    dotClass: p.riskLevel,
-    searchText: `${p.name} ${p.club} ${p.position} ${p.archetype?.en || ''} ${p.archetype?.de || ''}`,
-  }));
+  const candidateItems = players.map((p) => {
+    const pa = classifyPlayerArchetype(p).primary;
+    return {
+      id: p.id,
+      title: p.name,
+      subtitle: `${p.club} · ${pa.name[lang]}`,
+      badge: `${pa.code} · ${p.position}`,
+      initials: p.initials,
+      dotClass: p.riskLevel,
+      searchText: `${p.name} ${p.club} ${p.position} ${pa.code} ${pa.name.en} ${pa.name.de}`,
+    };
+  });
 
   const coachItems = [
     {
@@ -2028,26 +2131,32 @@ export function renderChemistry(state) {
       subtitle: lang === 'de' ? 'Ohne spezifisches Trainer-Profil prüfen' : 'Evaluate without a specific head coach',
       searchText: 'none kein trainer',
     },
-    ...(coaches || []).map((c) => ({
-      id: c.id,
-      title: c.name,
-      subtitle: `${c.club} · ${c.league}`,
-      badge: 'COACH',
-      initials: c.initials,
-      dotClass: c.riskLevel,
-      searchText: `${c.name} ${c.club} ${c.league} ${c.archetype?.en || ''} ${c.archetype?.de || ''}`,
-    })),
+    ...(coaches || []).map((c) => {
+      const ca = classifyCoachArchetype(c).primary;
+      return {
+        id: c.id,
+        title: c.name,
+        subtitle: `${c.club} · ${ca.name[lang]}`,
+        badge: ca.code,
+        initials: c.initials,
+        dotClass: c.riskLevel,
+        searchText: `${c.name} ${c.club} ${c.league} ${ca.code} ${ca.name.en} ${ca.name.de}`,
+      };
+    }),
   ];
 
-  const squadAddItems = unselectedTeammates.map((p) => ({
-    id: p.id,
-    title: p.name,
-    subtitle: `${p.club} · ${p.archetype?.[lang] || ''}`,
-    badge: p.position,
-    initials: p.initials,
-    dotClass: p.riskLevel,
-    searchText: `${p.name} ${p.club} ${p.position} ${p.archetype?.en || ''} ${p.archetype?.de || ''}`,
-  }));
+  const squadAddItems = unselectedTeammates.map((p) => {
+    const pa = classifyPlayerArchetype(p).primary;
+    return {
+      id: p.id,
+      title: p.name,
+      subtitle: `${p.club} · ${pa.name[lang]}`,
+      badge: `${pa.code} · ${p.position}`,
+      initials: p.initials,
+      dotClass: p.riskLevel,
+      searchText: `${p.name} ${p.club} ${p.position} ${pa.code} ${pa.name.en} ${pa.name.de}`,
+    };
+  });
 
   return `
     <div class="section-header" style="margin-bottom:18px;">
@@ -2078,7 +2187,10 @@ export function renderChemistry(state) {
           })}
 
           <div style="margin-top:12px;display:flex;flex-wrap:wrap;gap:6px;">
-            <span class="pill" style="color:${candidate.archetypeColor};border-color:${candidate.archetypeColor}55;">● ${esc(candidate.archetype[lang])}</span>
+            <span class="type-code-pill" style="color:${candArch.primary.color};border-color:${candArch.primary.color}55;background:${candArch.primary.color}14;">
+              <strong>${candArch.primary.code}</strong> · ${esc(candArch.primary.name[lang])}
+            </span>
+            <span class="pill">+ ${candArch.secondary.code}</span>
             <span class="pill pill-${esc(candidate.riskLevel)}">${esc(t(lang, `riskLevels.${candidate.riskLevel}`))}</span>
           </div>
 
@@ -2184,7 +2296,28 @@ export function renderChemistry(state) {
       </div>
     </section>
 
-    <div class="stat-bar" style="margin-top:18px;">
+    ${
+      typePairing && coachArch
+        ? `
+      <div class="type-pairing-banner panel" style="margin-top:16px;">
+        <div class="type-pairing-left">
+          <span class="type-code-pill" style="color:${candArch.primary.color};border-color:${candArch.primary.color}55;background:${candArch.primary.color}14;">
+            <strong>${candArch.primary.code}</strong> · ${esc(candArch.primary.name[lang])}
+          </span>
+          <span class="mono-label" style="color:var(--text-muted)">×</span>
+          <span class="type-code-pill" style="color:${coachArch.primary.color};border-color:${coachArch.primary.color}55;background:${coachArch.primary.color}14;">
+            <strong>${coachArch.primary.code}</strong> · ${esc(coachArch.primary.name[lang])}
+          </span>
+        </div>
+        <span class="pill" style="color:${typePairing.color};border-color:${typePairing.color};background:transparent;">
+          ${esc(typePairing.label)}
+        </span>
+      </div>
+    `
+        : ''
+    }
+
+    <div class="stat-bar" style="margin-top:16px;">
       <div class="stat-cell">
         <div class="stat-value" style="color:${tierCol}">${chem.overallFit}<span style="font-size:13px;color:var(--text-muted)">/100</span></div>
         <div class="mono-label">${esc(t(lang, 'chemistry.overallFit'))}</div>
@@ -2219,13 +2352,15 @@ export function renderChemistry(state) {
             ${chem.pairwise
               .map((pw) => {
                 const col = pairStatusColor(pw.status);
+                const tmObj = selectedSquad.find((x) => x.id === pw.teammateId);
+                const tmArch = tmObj ? classifyPlayerArchetype(tmObj).primary : null;
                 return `
                 <div class="pairwise-row">
                   <div class="pairwise-head">
-                    <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+                    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0;">
                       <span class="picker-mini-avatar">${esc(pw.teammateInitials)}</span>
                       <strong style="font-size:13px;">${esc(candidate.name)} × ${esc(pw.teammateName)}</strong>
-                      <span class="mono-label" style="font-size:10px;">${esc(pw.teammatePosition)}</span>
+                      ${tmArch ? `<span class="type-mini" style="color:var(--text-secondary);border-color:var(--border-default);">${candArch.primary.code} × ${tmArch.code}</span>` : ''}
                     </div>
                     <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
                       <span class="pill" style="color:${col};border-color:${col};background:transparent;">${esc(t(lang, `chemistry.pairStatuses.${pw.status}`))}</span>
@@ -2241,6 +2376,29 @@ export function renderChemistry(state) {
           </div>
         `
             : `<p style="font-size:12.5px;color:var(--text-muted);margin-top:14px;">${esc(t(lang, 'chemistry.squadEmpty'))}</p>`
+        }
+
+        ${
+          squadMix.entries.length
+            ? `
+          <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border-subtle);">
+            <div class="mono-label">${lang === 'de' ? 'KABINEN-TYPEN-MIX' : 'DRESSING-ROOM TYPE MIX'}</div>
+            <div class="type-compat-tags" style="margin-top:8px;">
+              ${squadMix.entries
+                .map(
+                  (e) =>
+                    `<span class="type-mini" style="border-color:${e.arch.color}55;color:${e.arch.color};"><strong>${e.count}× ${e.arch.code}</strong> ${esc(e.arch.name[lang])}</span>`
+                )
+                .join('')}
+            </div>
+            ${
+              squadMix.gapNote
+                ? `<p style="font-size:12px;color:var(--text-secondary);margin-top:8px;">↳ ${esc(squadMix.gapNote.text)}</p>`
+                : ''
+            }
+          </div>
+        `
+            : ''
         }
 
         ${
