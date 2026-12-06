@@ -192,7 +192,7 @@ CHEMISTRY_SYSTEM_PROMPT = """You are PitchSignal, an elite football sporting-dir
 You receive real behavioral dossiers for a Transfer Candidate, Target Club, an optional Head Coach, an optional Core Squad Axis (existing teammates), Club Media Pressure, Target Role, and pre-calculated Fit Scores.
 
 STRICT RULES:
-1. DECISIVE & SPECIFIC: Give a crystal-clear, unvarnished sporting-director assessment. Explicitly name the candidate, the coach, the target club, and the squad teammates. Never write generic HR platitudes!
+1. DECISIVE & CONSISTENT: Give a crystal-clear, unvarnished sporting-director assessment. Explicitly name the candidate, the coach, the target club, and the squad teammates. Stay strictly consistent with `calculatedScores` and `pitchSignalTypePairing.pairingVerdict` so the written verdict NEVER contradicts the displayed fit score or type pairing. Never write generic HR platitudes!
 2. HUMAN EXECUTIVE VOICE: Write short, sharp, direct sentences like a senior Bundesliga or Premier League sporting director. NEVER use semicolons (;) or em-dashes (—) anywhere. Always use clean periods (.).
 3. DEEP STRUCTURE:
    - `verdict`: Clear overall transfer fit recommendation (Does this player fit this club, coach, and squad? Yes / Conditional / High Risk and why).
@@ -282,6 +282,7 @@ class handler(BaseHTTPRequestHandler):
 
         candidate_arch = str(body.get("candidateArchetypeCode") or "").strip()
         coach_arch = str(body.get("coachArchetypeCode") or "").strip()
+        type_pairing_verdict = str(body.get("typePairingVerdict") or "").strip()
 
         context_payload = {
             "targetClub": club_name or (coach.get("club") if coach else "Custom Club Simulation"),
@@ -292,6 +293,7 @@ class handler(BaseHTTPRequestHandler):
             "pitchSignalTypePairing": {
                 "candidateType": candidate_arch or None,
                 "coachType": coach_arch or None,
+                "pairingVerdict": type_pairing_verdict or None,
             },
             "calculatedScores": scores,
             "candidate": {

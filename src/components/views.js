@@ -2263,7 +2263,7 @@ export function renderChemistry(state) {
   const candArch = classifyPlayerArchetype(candidate);
   const coachArch = coach ? classifyCoachArchetype(coach) : null;
   const typePairing = coachArch
-    ? getPlayerCoachTypeMatch(candArch.primary.code, coachArch.primary.code, lang)
+    ? getPlayerCoachTypeMatch(candArch.primary.code, coachArch.primary.code, lang, chem.coachFit)
     : null;
   const squadMix = analyzeSquadArchetypeMix(selectedSquad, candidate, lang);
   const tierCol = chemTierColor(chem.tier);
@@ -2743,8 +2743,8 @@ export function renderChemistry(state) {
           <h2 class="section-title">${esc(t(lang, 'chemistry.coachQuickTitle'))}</h2>
           <p class="section-sub">
             ${
-              coach
-                ? `${esc(candidate.name)} × ${esc(coach.name)} (${esc(coach.archetype[lang])})`
+              coach && coachArch
+                ? `${esc(candidate.name)} × ${esc(coach.name)} (${coachArch.primary.code} · ${esc(coachArch.primary.name[lang])})`
                 : (lang === 'de' ? 'Wähle oben einen Trainer für den direkten Abgleich.' : 'Select a head coach above for direct pairing analysis.')
             }
           </p>

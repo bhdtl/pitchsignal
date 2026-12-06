@@ -29,8 +29,13 @@ import {
   persistTrackToggle,
   syncPlayerLive,
 } from './services/api.js';
-import { classifyCoachArchetype, classifyPlayerArchetype } from './services/archetypes.js';
 import {
+  classifyCoachArchetype,
+  classifyPlayerArchetype,
+  getPlayerCoachTypeMatch,
+} from './services/archetypes.js';
+import {
+  computeLiveChemistry,
   extractClubsFromData,
   normalizeClubKey,
   resolveChemistryClubAndSquad,
@@ -319,6 +324,17 @@ async function runChemistryBrief() {
   try {
     const candArch = classifyPlayerArchetype(candidate);
     const coachArch = coach ? classifyCoachArchetype(coach) : null;
+    const liveChem = computeLiveChemistry(
+      candidate,
+      coach,
+      squad,
+      state.chemistryUi.mediaPressure,
+      state.chemistryUi.targetRole,
+      'en'
+    );
+    const typePairing = coachArch
+      ? getPlayerCoachTypeMatch(candArch.primary.code, coachArch.primary.code, 'en', liveChem?.coachFit)
+      : null;
     const res = await generateChemistryBriefLive({
       candidateId: candidate.id,
       clubName: activeClub?.name || '',
@@ -328,6 +344,7 @@ async function runChemistryBrief() {
       targetRole: state.chemistryUi.targetRole,
       candidateArchetypeCode: `${candArch.primary.code} (${candArch.primary.name.en})`,
       coachArchetypeCode: coachArch ? `${coachArch.primary.code} (${coachArch.primary.name.en})` : '',
+      typePairingVerdict: typePairing ? `${typePairing.level.toUpperCase()} (${typePairing.label})` : '',
       candidatePayload: candidate,
       coachPayload: coach,
       squadPayload: squad,

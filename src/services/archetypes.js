@@ -174,6 +174,16 @@ function num(v, d = 65) {
   return Number.isNaN(n) ? d : n;
 }
 
+function affinity(targets) {
+  let dist = 0;
+  let wsum = 0;
+  for (const [val, ideal, w] of targets) {
+    dist += Math.abs(val - ideal) * w;
+    wsum += w;
+  }
+  return 100 - dist / wsum;
+}
+
 export function classifyPlayerArchetype(player) {
   const tr = player?.traits || {};
   const lex = player?.lexicon || {};
@@ -184,17 +194,73 @@ export function classifyPlayerArchetype(player) {
   const acc = num(tr.accountability, 70);
   const med = num(tr.mediaDiscipline, 70);
   const dir = num(lex.directnessIndex, 68);
-  const we = num(lex.weRatio, team);
 
   const scores = {
-    CMD: cou * 0.3 + acc * 0.28 + team * 0.2 + comp * 0.14 + dir * 0.08 - Math.max(0, vol - 62) * 0.4,
-    ARC: comp * 0.34 + med * 0.24 + acc * 0.22 + (100 - vol) * 0.2 + (cou >= 72 ? 4 : 0),
-    ANC: team * 0.32 + comp * 0.26 + med * 0.22 + (100 - vol) * 0.2 + (we >= 68 ? 5 : 0),
-    SPK: cou * 0.34 + vol * 0.26 + dir * 0.2 + acc * 0.12 + team * 0.08 - (vol > 76 ? 12 : 0),
-    MAV: cou * 0.32 + (100 - we) * 0.28 + dir * 0.18 + (vol >= 40 && vol <= 72 ? 12 : 0) + (100 - team) * 0.12,
-    GRD: dir * 0.32 + cou * 0.26 + vol * 0.22 + (100 - med) * 0.2,
-    PRO: med * 0.34 + (100 - vol) * 0.28 + team * 0.22 + comp * 0.16 - (cou > 84 ? 10 : 0),
-    VLT: vol * 0.45 + (100 - med) * 0.32 + (100 - comp) * 0.23 + (vol >= 68 ? 10 : -15),
+    CMD: affinity([
+      [cou, 92, 1.4],
+      [acc, 90, 1.3],
+      [team, 90, 1.2],
+      [comp, 82, 0.8],
+      [vol, 25, 0.6],
+      [dir, 80, 0.7],
+    ]),
+    ARC: affinity([
+      [cou, 84, 1.0],
+      [comp, 84, 1.2],
+      [acc, 85, 1.0],
+      [med, 86, 1.0],
+      [dir, 80, 1.1],
+      [vol, 24, 0.9],
+      [team, 82, 0.8],
+    ]),
+    ANC: affinity([
+      [team, 88, 1.3],
+      [comp, 85, 1.3],
+      [med, 88, 1.3],
+      [vol, 20, 1.2],
+      [cou, 76, 1.0],
+      [dir, 70, 1.1],
+    ]),
+    PRO: affinity([
+      [team, 82, 1.2],
+      [acc, 80, 1.1],
+      [med, 80, 1.1],
+      [comp, 76, 1.1],
+      [vol, 32, 1.0],
+      [cou, 76, 1.1],
+      [dir, 74, 0.8],
+    ]),
+    MAV: affinity([
+      [cou, 88, 1.3],
+      [dir, 84, 1.2],
+      [team, 66, 1.5],
+      [acc, 72, 0.9],
+      [vol, 36, 0.8],
+      [comp, 70, 0.7],
+    ]),
+    SPK: affinity([
+      [cou, 88, 1.3],
+      [vol, 68, 1.5],
+      [dir, 84, 1.2],
+      [comp, 56, 1.0],
+      [team, 70, 0.8],
+      [med, 60, 1.0],
+    ]),
+    GRD: affinity([
+      [dir, 84, 1.3],
+      [vol, 55, 1.2],
+      [med, 62, 1.2],
+      [cou, 82, 1.0],
+      [team, 76, 1.0],
+      [comp, 64, 0.9],
+    ]),
+    VLT: affinity([
+      [vol, 88, 1.8],
+      [med, 32, 1.5],
+      [comp, 40, 1.3],
+      [acc, 50, 1.0],
+      [team, 55, 0.9],
+    ]),
   };
 
   const ranked = Object.entries(scores).sort((a, b) => b[1] - a[1]);
@@ -214,12 +280,48 @@ export function classifyCoachArchetype(coach) {
   const dev = num(d.developmentFocus, 72);
 
   const scores = {
-    SYS: str * 0.36 + comp * 0.3 + (100 - inten) * 0.2 + prot * 0.14,
-    DEV: dev * 0.38 + prot * 0.34 + comp * 0.18 + (100 - inten) * 0.1,
-    TAC: str * 0.38 + dir * 0.32 + dev * 0.15 + inten * 0.15,
-    GEN: dir * 0.38 + (100 - prot) * 0.32 + inten * 0.2 + str * 0.1,
-    MOT: inten * 0.44 + prot * 0.22 + dir * 0.2 + dev * 0.14,
-    PRG: comp * 0.38 + prot * 0.26 + (100 - str) * 0.2 + (100 - inten) * 0.16,
+    SYS: affinity([
+      [str, 90, 1.5],
+      [comp, 80, 1.2],
+      [inten, 50, 1.2],
+      [dev, 80, 0.9],
+      [dir, 76, 0.8],
+    ]),
+    DEV: affinity([
+      [prot, 84, 1.5],
+      [dev, 84, 1.5],
+      [comp, 76, 1.0],
+      [str, 74, 0.9],
+      [inten, 68, 0.7],
+    ]),
+    TAC: affinity([
+      [str, 90, 1.4],
+      [dir, 86, 1.3],
+      [inten, 70, 1.1],
+      [prot, 64, 0.9],
+      [comp, 70, 0.8],
+    ]),
+    GEN: affinity([
+      [dir, 92, 1.5],
+      [prot, 42, 1.6],
+      [inten, 86, 1.3],
+      [comp, 38, 1.3],
+      [str, 82, 0.7],
+    ]),
+    MOT: affinity([
+      [inten, 86, 1.6],
+      [prot, 78, 1.0],
+      [dir, 78, 0.9],
+      [str, 66, 1.0],
+      [comp, 64, 0.8],
+    ]),
+    PRG: affinity([
+      [comp, 86, 1.5],
+      [prot, 82, 1.2],
+      [str, 68, 1.2],
+      [inten, 48, 1.2],
+      [dir, 66, 0.9],
+    ]),
   };
 
   const ranked = Object.entries(scores).sort((a, b) => b[1] - a[1]);
@@ -229,34 +331,68 @@ export function classifyCoachArchetype(coach) {
   return { primary, secondary };
 }
 
-export function getPlayerCoachTypeMatch(playerCode, coachCode, lang) {
+// Complete 8x6 Player x Coach Compatibility Matrix
+// Levels: 'ideal' | 'strong' | 'conditional' | 'friction'
+const TYPE_PAIR_MATRIX = {
+  CMD: { SYS: 'ideal', DEV: 'ideal', TAC: 'ideal', GEN: 'strong', MOT: 'ideal', PRG: 'strong' },
+  ARC: { SYS: 'ideal', DEV: 'ideal', TAC: 'ideal', GEN: 'conditional', MOT: 'strong', PRG: 'ideal' },
+  ANC: { SYS: 'ideal', DEV: 'ideal', TAC: 'ideal', GEN: 'strong', MOT: 'strong', PRG: 'ideal' },
+  PRO: { SYS: 'ideal', DEV: 'ideal', TAC: 'ideal', GEN: 'strong', MOT: 'strong', PRG: 'ideal' },
+  SPK: { SYS: 'conditional', DEV: 'strong', TAC: 'conditional', GEN: 'conditional', MOT: 'ideal', PRG: 'strong' },
+  MAV: { SYS: 'conditional', DEV: 'ideal', TAC: 'friction', GEN: 'friction', MOT: 'strong', PRG: 'ideal' },
+  GRD: { SYS: 'friction', DEV: 'strong', TAC: 'conditional', GEN: 'friction', MOT: 'ideal', PRG: 'strong' },
+  VLT: { SYS: 'friction', DEV: 'conditional', TAC: 'friction', GEN: 'friction', MOT: 'friction', PRG: 'conditional' },
+};
+
+export function getTypePairBonus(playerCode, coachCode) {
+  const lvl = TYPE_PAIR_MATRIX[playerCode]?.[coachCode] || 'strong';
+  if (lvl === 'ideal') return 3;
+  if (lvl === 'friction') return -6;
+  if (lvl === 'conditional') return -2;
+  return 0;
+}
+
+export function getPlayerCoachTypeMatch(playerCode, coachCode, lang, coachFit = null) {
   const p = PLAYER_ARCHETYPES[playerCode];
   const c = COACH_ARCHETYPES[coachCode];
   if (!p || !c) return null;
 
-  if (p.idealCoaches.includes(coachCode) && c.idealPlayers.includes(playerCode)) {
+  let level = TYPE_PAIR_MATRIX[playerCode]?.[coachCode] || 'strong';
+
+  // Keep banner strictly aligned with the real calculated Coach Fit score so UI & report never contradict
+  if (typeof coachFit === 'number') {
+    if (coachFit < 56) {
+      level = 'friction';
+    } else if (coachFit < 68 && (level === 'ideal' || level === 'strong')) {
+      level = 'conditional';
+    } else if (coachFit >= 84 && level === 'conditional') {
+      level = 'strong';
+    }
+  }
+
+  if (level === 'ideal') {
     return {
       level: 'ideal',
       color: 'var(--accent-emerald)',
       label: lang === 'de' ? 'IDEALE TYPEN-PAARUNG' : 'IDEAL TYPE PAIRING',
     };
   }
-  if (p.frictionTypes.includes(coachCode) || c.frictionPlayers.includes(playerCode)) {
+  if (level === 'friction') {
     return {
       level: 'friction',
       color: 'var(--accent-coral)',
       label: lang === 'de' ? 'REIBUNGSRISIKO' : 'FRICTION RISK',
     };
   }
-  if (p.idealCoaches.includes(coachCode) || c.idealPlayers.includes(playerCode)) {
+  if (level === 'strong') {
     return {
-      level: 'good',
+      level: 'strong',
       color: 'var(--accent-sky)',
       label: lang === 'de' ? 'STARKE PASSUNG' : 'STRONG ALIGNMENT',
     };
   }
   return {
-    level: 'neutral',
+    level: 'conditional',
     color: 'var(--accent-amber)',
     label: lang === 'de' ? 'BEDINGTE PASSUNG' : 'CONDITIONAL MATCH',
   };

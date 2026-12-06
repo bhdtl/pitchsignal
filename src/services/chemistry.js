@@ -1,3 +1,9 @@
+import {
+  classifyCoachArchetype,
+  classifyPlayerArchetype,
+  getTypePairBonus,
+} from './archetypes.js';
+
 function clamp(val, def = 65) {
   const n = Number(val);
   if (Number.isNaN(n)) return def;
@@ -376,6 +382,9 @@ export function computeLiveChemistry(candidate, coach, squad, mediaPressure, tar
             : `Young profile (${age}) benefits directly from ${coach.name}'s high development focus (${cDev}).`,
       });
     }
+    const pCode = classifyPlayerArchetype(candidate).primary.code;
+    const cCode = classifyCoachArchetype(coach).primary.code;
+    cf += getTypePairBonus(pCode, cCode);
     coachFit = clamp(cf, 72);
   } else {
     coachFit = clamp(Math.round(acc * 0.35 + team * 0.35 + comp * 0.3), 72);
