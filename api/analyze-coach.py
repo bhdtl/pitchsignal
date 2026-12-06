@@ -8,6 +8,7 @@ from _lib import (
     fetch_live_entity_bio,
     get_openrouter_key,
     get_tavily_key,
+    legacy_slugify,
     read_json_body,
     send_json,
     slugify,
@@ -93,15 +94,13 @@ class handler(BaseHTTPRequestHandler):
             db_err = store.upsert_coach(coach)
             if not db_err:
                 candidates_to_clean = []
-                if requested_id and requested_id != coach["id"]:
-                    candidates_to_clean.append(requested_id)
-                last_slug = slugify(coach["name"].split()[-1])
-                if last_slug and last_slug != coach["id"] and last_slug not in candidates_to_clean:
-                    candidates_to_clean.append(last_slug)
+                for cid in (requested_id, legacy_slugify(coach_name), legacy_slugify(coach["name"]), slugify(coach["name"].split()[-1])):
+                    if cid and cid != coach["id"] and cid not in candidates_to_clean:
+                        candidates_to_clean.append(cid)
                 for old_id in candidates_to_clean:
                     old_row = store.get_coach(old_id)
                     if old_row and (
-                        old_id == requested_id
+                        old_id in (requested_id, legacy_slugify(coach_name), legacy_slugify(coach["name"]))
                         or len((old_row.get("name") or "").strip().split()) == 1
                     ):
                         store.delete_coach(old_id)

@@ -17,6 +17,7 @@ from _lib import (
     _pick_canonical_name,
     _source_quality_rank,
     _title_tokens,
+    ascii_fold,
     attach_youtube_timestamp,
     call_openrouter,
     clamp_score,
@@ -31,6 +32,7 @@ from _lib import (
     get_supabase_url,
     get_youtube_api_key,
     http_json_request,
+    legacy_slugify,
     make_initials,
     make_source_id,
     slugify,
@@ -685,22 +687,22 @@ class CoachStore:
     def find_coach_by_name(self, raw_name: str) -> dict | None:
         if not self.configured or not raw_name.strip():
             return None
-        exact = self.get_coach(slugify(raw_name))
-        if exact:
-            return exact
-        q_tokens = [tok.lower() for tok in re.findall(r"[A-Za-zÀ-ÖØ-öø-ÿ'-]{2,}", raw_name)]
+        for candidate_id in dict.fromkeys([slugify(raw_name), legacy_slugify(raw_name)]):
+            exact = self.get_coach(candidate_id)
+            if exact:
+                return exact
+        q_tokens = [tok.lower() for tok in re.findall(r"[a-z0-9]{2,}", ascii_fold(raw_name).lower())]
         if not q_tokens:
             return None
-        pattern = urllib.parse.quote(f"*{q_tokens[-1]}*", safe="")
         st, rows = http_json_request(
-            f"{self.url}/rest/v1/coaches?name=ilike.{pattern}&select=id,name&limit=6",
+            f"{self.url}/rest/v1/coaches?select=id,name&limit=500",
             headers=self._headers(),
         )
         if st != 200 or not isinstance(rows, list):
             return None
         matches = []
         for r in rows:
-            name_tokens = [tok.lower() for tok in re.findall(r"[A-Za-zÀ-ÖØ-öø-ÿ'-]{2,}", r.get("name") or "")]
+            name_tokens = [tok.lower() for tok in re.findall(r"[a-z0-9]{2,}", ascii_fold(r.get("name") or "").lower())]
             if all(qt in name_tokens for qt in q_tokens):
                 matches.append(r["id"])
         if len(matches) == 1:

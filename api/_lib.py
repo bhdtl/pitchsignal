@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 import re
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -241,8 +242,40 @@ INTERVIEW_SIGNAL_KEYWORDS = [
 ]
 
 
+_SPECIAL_CHAR_MAP = str.maketrans({
+    "ß": "ss",
+    "ø": "o",
+    "Ø": "o",
+    "ł": "l",
+    "Ł": "l",
+    "đ": "d",
+    "Đ": "d",
+    "ı": "i",
+    "İ": "i",
+    "æ": "ae",
+    "Æ": "ae",
+    "œ": "oe",
+    "Œ": "oe",
+})
+
+
+def ascii_fold(text: str) -> str:
+    """Folds accents/umlauts to clean ASCII so 'Jürgen Klopp' == 'Jurgen Klopp' and 'İlkay Gündoğan' == 'Ilkay Gundogan'."""
+    s = (text or "").translate(_SPECIAL_CHAR_MAP)
+    s = unicodedata.normalize("NFKD", s)
+    return "".join(ch for ch in s if not unicodedata.combining(ch))
+
+
 def slugify(name: str) -> str:
-    slug = re.sub(r"[^a-z0-9]+", "-", name.strip().lower()).strip("-")
+    folded = ascii_fold(name).strip().lower()
+    # Strip apostrophes inside names ("N'Golo" -> "ngolo") before hyphenating spaces
+    folded = folded.replace("'", "").replace("’", "")
+    slug = re.sub(r"[^a-z0-9]+", "-", folded).strip("-")
+    return slug or "player"
+
+
+def legacy_slugify(name: str) -> str:
+    slug = re.sub(r"[^a-z0-9]+", "-", (name or "").strip().lower()).strip("-")
     return slug or "player"
 
 
@@ -1704,22 +1737,23 @@ class SupabaseStore:
     def find_player_by_name(self, raw_name: str) -> dict | None:
         if not self.configured or not raw_name.strip():
             return None
-        exact = self.get_player(slugify(raw_name))
-        if exact:
-            return exact
-        q_tokens = [tok.lower() for tok in re.findall(r"[A-Za-zÀ-ÖØ-öø-ÿ'-]{2,}", raw_name)]
+        for candidate_id in dict.fromkeys([slugify(raw_name), legacy_slugify(raw_name)]):
+            exact = self.get_player(candidate_id)
+            if exact:
+                return exact
+        q_tokens = [tok.lower() for tok in re.findall(r"[a-z0-9]{2,}", ascii_fold(raw_name).lower())]
         if not q_tokens:
             return None
-        pattern = urllib.parse.quote(f"*{q_tokens[-1]}*", safe="")
+        # Fetch lightweight id+name index so umlaut/accent differences (e.g. Jurgen vs Jürgen) always match cleanly
         st, rows = http_json_request(
-            f"{self.url}/rest/v1/players?name=ilike.{pattern}&select=id,name&limit=6",
+            f"{self.url}/rest/v1/players?select=id,name&limit=500",
             headers=self._headers(),
         )
         if st != 200 or not isinstance(rows, list):
             return None
         matches = []
         for r in rows:
-            name_tokens = [tok.lower() for tok in re.findall(r"[A-Za-zÀ-ÖØ-öø-ÿ'-]{2,}", r.get("name") or "")]
+            name_tokens = [tok.lower() for tok in re.findall(r"[a-z0-9]{2,}", ascii_fold(r.get("name") or "").lower())]
             if all(qt in name_tokens for qt in q_tokens):
                 matches.append(r["id"])
         if len(matches) == 1:
