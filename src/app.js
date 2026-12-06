@@ -29,7 +29,11 @@ import {
   syncPlayerLive,
 } from './services/api.js';
 import { classifyCoachArchetype, classifyPlayerArchetype } from './services/archetypes.js';
-import { extractClubsFromData } from './services/chemistry.js';
+import {
+  extractClubsFromData,
+  normalizeClubKey,
+  resolveChemistryClubAndSquad,
+} from './services/chemistry.js';
 
 const CHEM_PREFS_KEY = 'pitchsignal_club_prefs';
 
@@ -115,10 +119,12 @@ const state = {
     syncing: false,
   },
   chemistryUi: {
-    clubId: savedPrefs.clubId || '',
+    clubId: savedPrefs.clubId ? normalizeClubKey(savedPrefs.clubId) : '',
     candidateId: null,
     coachId: savedPrefs.coachId || '',
     squadIds: Array.isArray(savedPrefs.squadIds) ? savedPrefs.squadIds : [],
+    excludedSquadIds: [],
+    showAllPairwise: false,
     mediaPressure: savedPrefs.mediaPressure || 'moderate',
     targetRole: savedPrefs.targetRole || 'leader',
     loading: false,
@@ -274,16 +280,18 @@ async function runChemistryBrief() {
   if (!candidate) return;
 
   const coach = (state.coaches || []).find((c) => c.id === state.chemistryUi.coachId) || null;
-  const squad = state.players.filter(
-    (p) => p.id !== candidate.id && state.chemistryUi.squadIds.includes(p.id)
+  const { activeClub, activeSquad } = resolveChemistryClubAndSquad(
+    state.players,
+    state.coaches,
+    state.chemistryUi,
+    candidate
   );
+  const squad = activeSquad.slice(0, 15);
 
   state.chemistryUi.loading = true;
   render();
 
   try {
-    const clubs = extractClubsFromData(state.players, state.coaches);
-    const activeClub = clubs.find((c) => c.id === state.chemistryUi.clubId);
     const candArch = classifyPlayerArchetype(candidate);
     const coachArch = coach ? classifyCoachArchetype(coach) : null;
     const res = await generateChemistryBriefLive({
@@ -465,9 +473,23 @@ async function bootstrapLiveBackend() {
     }
     if (state.coaches.length > 0) {
       state.selectedCoachId = state.coaches[0].id;
-      if (!state.chemistryUi.coachId || !state.coaches.some((c) => c.id === state.chemistryUi.coachId)) {
-        state.chemistryUi.coachId = state.coaches[0].id;
+    }
+    const clubs = extractClubsFromData(state.players, state.coaches);
+    const matchedClub = state.chemistryUi.clubId
+      ? clubs.find((c) => c.id === state.chemistryUi.clubId)
+      : null;
+    if (matchedClub) {
+      if (!state.chemistryUi.coachId && matchedClub.coach) {
+        state.chemistryUi.coachId = matchedClub.coach.id;
       }
+    } else if (!savedPrefs.clubId && clubs.length > 0) {
+      // Default to the best-covered real club in the database instead of an empty custom slot
+      const defaultClub = clubs[0];
+      state.chemistryUi.clubId = defaultClub.id;
+      state.chemistryUi.coachId = defaultClub.coach ? defaultClub.coach.id : '';
+      state.chemistryUi.mediaPressure = defaultClub.mediaPressure;
+    } else if (state.coaches.length > 0 && !state.coaches.some((c) => c.id === state.chemistryUi.coachId)) {
+      state.chemistryUi.coachId = state.coaches[0].id;
     }
   }
   state.loadingInitial = false;
@@ -533,23 +555,19 @@ function applyPickerSelection(pickerId, id) {
     saveClubPrefs(state.chemistryUi);
   } else if (pickerId === 'chem-club') {
     state.chemistryUi.clubId = id;
+    state.chemistryUi.excludedSquadIds = [];
+    state.chemistryUi.showAllPairwise = false;
     if (id) {
       const clubs = extractClubsFromData(state.players, state.coaches);
       const club = clubs.find((c) => c.id === id);
       if (club) {
-        if (club.coach) state.chemistryUi.coachId = club.coach.id;
+        state.chemistryUi.coachId = club.coach ? club.coach.id : '';
         state.chemistryUi.mediaPressure = club.mediaPressure;
-        const candId = state.chemistryUi.candidateId || state.players[0]?.id;
-        const clubTeammates = club.players
-          .filter((p) => p.id !== candId)
-          .slice(0, 5)
-          .map((p) => p.id);
-        state.chemistryUi.squadIds = clubTeammates;
       }
     }
     saveClubPrefs(state.chemistryUi);
   } else if (pickerId === 'chem-squad-add') {
-    if (id && !state.chemistryUi.squadIds.includes(id) && state.chemistryUi.squadIds.length < 5) {
+    if (id && !state.chemistryUi.squadIds.includes(id) && state.chemistryUi.squadIds.length < 12) {
       state.chemistryUi.squadIds = [...state.chemistryUi.squadIds, id];
       saveClubPrefs(state.chemistryUi);
     }
@@ -745,11 +763,43 @@ document.addEventListener('click', (e) => {
     const exists = state.chemistryUi.squadIds.includes(id);
     if (exists) {
       state.chemistryUi.squadIds = state.chemistryUi.squadIds.filter((x) => x !== id);
-    } else if (state.chemistryUi.squadIds.length < 5) {
+    } else if (state.chemistryUi.squadIds.length < 12) {
       state.chemistryUi.squadIds = [...state.chemistryUi.squadIds, id];
     }
     saveClubPrefs(state.chemistryUi);
     render();
+    return;
+  }
+
+  if (action === 'chem-toggle-exclude') {
+    const id = actionEl.dataset.id;
+    const exists = state.chemistryUi.excludedSquadIds.includes(id);
+    if (exists) {
+      state.chemistryUi.excludedSquadIds = state.chemistryUi.excludedSquadIds.filter((x) => x !== id);
+    } else {
+      state.chemistryUi.excludedSquadIds = [...state.chemistryUi.excludedSquadIds, id];
+    }
+    render();
+    return;
+  }
+
+  if (action === 'chem-reset-excluded') {
+    state.chemistryUi.excludedSquadIds = [];
+    render();
+    return;
+  }
+
+  if (action === 'chem-toggle-all-pairs') {
+    state.chemistryUi.showAllPairwise = !state.chemistryUi.showAllPairwise;
+    render();
+    return;
+  }
+
+  if (action === 'chem-scan-club') {
+    state.activeView = 'overview';
+    render();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    setTimeout(() => document.getElementById('discovery-input')?.focus(), 40);
     return;
   }
 

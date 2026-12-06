@@ -145,7 +145,7 @@ def compute_chemistry_scores(candidate: dict, coach: dict | None, squad: list[di
         avg_vol = None
         new_avg_lead = lead_score
         new_avg_vol = vol
-        squad_fit = clamp_score(round(team * 0.45 + acc * 0.30 + (100 - vol) * 0.25), 74)
+        squad_fit = None
 
     # 3. Club Environment & Target Role Fit
     if media_pressure == "extreme":
@@ -163,7 +163,12 @@ def compute_chemistry_scores(candidate: dict, coach: dict | None, squad: list[di
         role_fit = courage * 0.50 + acc * 0.25 + clamp_score(100 - abs(vol - 55), 65) * 0.25
 
     env_fit = clamp_score(round(env_base * 0.62 + role_fit * 0.38), 72)
-    overall = clamp_score(round(coach_fit * 0.40 + squad_fit * 0.32 + env_fit * 0.28), 72)
+    if squad_fit is not None:
+        overall = clamp_score(round(coach_fit * 0.40 + squad_fit * 0.32 + env_fit * 0.28), 72)
+    elif coach and coach.get("dimensions"):
+        overall = clamp_score(round(coach_fit * 0.58 + env_fit * 0.42), 72)
+    else:
+        overall = env_fit
     tier = "strong" if overall >= 82 else "viable" if overall >= 68 else "conditional" if overall >= 52 else "risk"
 
     return {
@@ -238,7 +243,7 @@ class handler(BaseHTTPRequestHandler):
         candidate_id = str(body.get("candidateId") or "").strip()
         club_name = str(body.get("clubName") or "").strip()
         coach_id = str(body.get("coachId") or "").strip()
-        squad_ids = [str(x).strip() for x in (body.get("squadIds") or []) if x and str(x).strip() != candidate_id][:5]
+        squad_ids = [str(x).strip() for x in (body.get("squadIds") or []) if x and str(x).strip() != candidate_id][:15]
         media_pressure = str(body.get("mediaPressure") or "moderate").strip().lower()
         if media_pressure not in ("calm", "moderate", "extreme"):
             media_pressure = "moderate"

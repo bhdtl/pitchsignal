@@ -21,15 +21,110 @@ export function inferClubMediaPressure(clubName) {
   return 'moderate';
 }
 
+const CLUB_ALIASES = {
+  'bayern munich': 'bayern munich',
+  'bayern munchen': 'bayern munich',
+  'fc bayern munich': 'bayern munich',
+  'fc bayern munchen': 'bayern munich',
+  'fc bayern': 'bayern munich',
+  'bvb': 'borussia dortmund',
+  'borussia dortmund': 'borussia dortmund',
+  'bvb 09': 'borussia dortmund',
+  'eintracht frankfurt': 'eintracht frankfurt',
+  'sg eintracht frankfurt': 'eintracht frankfurt',
+  'frankfurt': 'eintracht frankfurt',
+  'bayer leverkusen': 'bayer leverkusen',
+  'bayer 04 leverkusen': 'bayer leverkusen',
+  'rb leipzig': 'rb leipzig',
+  'rasenballsport leipzig': 'rb leipzig',
+  'liverpool': 'liverpool',
+  'liverpool fc': 'liverpool',
+  'fc liverpool': 'liverpool',
+  'manchester city': 'manchester city',
+  'man city': 'manchester city',
+  'manchester united': 'manchester united',
+  'man utd': 'manchester united',
+  'man united': 'manchester united',
+  'coventry': 'coventry city',
+  'coventry city': 'coventry city',
+  'coventry city fc': 'coventry city',
+  'real madrid': 'real madrid',
+  'real madrid cf': 'real madrid',
+  'barcelona': 'barcelona',
+  'fc barcelona': 'barcelona',
+  'paris saint germain': 'paris saint germain',
+  'psg': 'paris saint germain',
+  'inter milan': 'inter milan',
+  'inter': 'inter milan',
+  'internazionale': 'inter milan',
+  'ac milan': 'ac milan',
+  'milan': 'ac milan',
+  'tottenham': 'tottenham hotspur',
+  'tottenham hotspur': 'tottenham hotspur',
+  'spurs': 'tottenham hotspur',
+  'newcastle': 'newcastle united',
+  'newcastle united': 'newcastle united',
+  'stuttgart': 'vfb stuttgart',
+  'vfb stuttgart': 'vfb stuttgart',
+  'freiburg': 'sc freiburg',
+  'sc freiburg': 'sc freiburg',
+  'hoffenheim': 'tsg hoffenheim',
+  'tsg hoffenheim': 'tsg hoffenheim',
+  'tsg 1899 hoffenheim': 'tsg hoffenheim',
+  'werder bremen': 'werder bremen',
+  'sv werder bremen': 'werder bremen',
+  'wolfsburg': 'vfl wolfsburg',
+  'vfl wolfsburg': 'vfl wolfsburg',
+  'gladbach': 'borussia monchengladbach',
+  'borussia monchengladbach': 'borussia monchengladbach',
+  'union berlin': 'union berlin',
+  'fc union berlin': 'union berlin',
+  '1 fc union berlin': 'union berlin',
+  'mainz': 'mainz 05',
+  'mainz 05': 'mainz 05',
+  'fsv mainz 05': 'mainz 05',
+  '1 fsv mainz 05': 'mainz 05',
+  'koln': 'fc koln',
+  'fc koln': 'fc koln',
+  '1 fc koln': 'fc koln',
+  'cologne': 'fc koln',
+  'fc cologne': 'fc koln',
+  'hamburger sv': 'hamburger sv',
+  'hsv': 'hamburger sv',
+  'schalke': 'schalke 04',
+  'schalke 04': 'schalke 04',
+  'fc schalke 04': 'schalke 04',
+};
+
+export function normalizeClubKey(rawClub) {
+  const folded = String(rawClub || '')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/ß/g, 'ss')
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!folded) return '';
+  if (CLUB_ALIASES[folded]) return CLUB_ALIASES[folded];
+  // Strip common club prefix/suffix abbreviations for consistent grouping
+  const stripped = folded
+    .replace(/^(1|fc|cf|sc|sv|sg|tsg|vfl|vfb|fsv|ac|as|ss|afc|cfc|fk|sk|rsc|rc|cd|ud|sd)\s+/g, '')
+    .replace(/\s+(fc|cf|sc|afc|cfc|04|05|09|1899|1904)$/g, '')
+    .trim();
+  return CLUB_ALIASES[stripped] || stripped || folded;
+}
+
 export function extractClubsFromData(players, coaches) {
   const clubMap = new Map();
 
-  function ensureClub(rawClub, league) {
+  function ensureClub(rawClub, league, fromCoach = false) {
     const clean = (rawClub || '').trim();
     if (!clean || clean.toLowerCase().includes('unknown') || clean.toLowerCase().includes('verified via')) {
       return null;
     }
-    const key = clean.toLowerCase();
+    const key = normalizeClubKey(clean);
+    if (!key) return null;
     if (!clubMap.has(key)) {
       clubMap.set(key, {
         id: key,
@@ -39,22 +134,49 @@ export function extractClubsFromData(players, coaches) {
         players: [],
         mediaPressure: inferClubMediaPressure(clean),
       });
+    } else {
+      const existing = clubMap.get(key);
+      if (fromCoach && clean.length >= existing.name.length) {
+        existing.name = clean;
+      }
+      if (!existing.league && league) {
+        existing.league = league;
+      }
     }
     return clubMap.get(key);
   }
 
   for (const c of coaches || []) {
-    const entry = ensureClub(c.club, c.league);
+    const entry = ensureClub(c.club, c.league, true);
     if (entry && !entry.coach) entry.coach = c;
   }
   for (const p of players || []) {
-    const entry = ensureClub(p.club, p.league);
+    const entry = ensureClub(p.club, p.league, false);
     if (entry) entry.players.push(p);
   }
 
   return [...clubMap.values()].sort(
     (a, b) => (b.players.length + (b.coach ? 2 : 0)) - (a.players.length + (a.coach ? 2 : 0))
   );
+}
+
+export function resolveChemistryClubAndSquad(players, coaches, chemistryUi, candidate) {
+  const clubs = extractClubsFromData(players, coaches);
+  const activeClub = chemistryUi?.clubId
+    ? clubs.find((c) => c.id === chemistryUi.clubId) || null
+    : null;
+  const candId = candidate?.id || null;
+  const excluded = new Set(chemistryUi?.excludedSquadIds || []);
+
+  if (activeClub) {
+    const clubRoster = activeClub.players.filter((p) => p.id !== candId);
+    const activeSquad = clubRoster.filter((p) => !excluded.has(p.id));
+    return { clubs, activeClub, clubRoster, activeSquad, isClubMode: true };
+  }
+
+  const customSet = new Set(chemistryUi?.squadIds || []);
+  const activeSquad = (players || []).filter((p) => p.id !== candId && customSet.has(p.id));
+  return { clubs, activeClub: null, clubRoster: [], activeSquad, isClubMode: false };
 }
 
 export function getPlayerLeadershipScore(p) {
@@ -259,9 +381,11 @@ export function computeLiveChemistry(candidate, coach, squad, mediaPressure, tar
     coachFit = clamp(Math.round(acc * 0.35 + team * 0.35 + comp * 0.3), 72);
   }
 
-  // 2. Squad Pairwise Matrix & Overall Balance
-  const pairwise = (squad || []).map((tm) => computePairwiseChemistry(candidate, tm, lang));
-  let squadFit;
+  // 2. Squad Pairwise Matrix & Overall Balance (honest null when 0 club teammates are in DB)
+  const pairwise = (squad || [])
+    .map((tm) => computePairwiseChemistry(candidate, tm, lang))
+    .sort((a, b) => b.score - a.score);
+  let squadFit = null;
   let beforeLeadership = null;
   let beforeVolatility = null;
   let afterLeadership = leadScore;
@@ -282,8 +406,6 @@ export function computeLiveChemistry(candidate, coach, squad, mediaPressure, tar
     if (avgVol >= 54 && vol >= 60) sf -= 8;
     else if (avgVol >= 54 && comp >= 78 && vol <= 32) sf += 6;
     squadFit = clamp(sf, 74);
-  } else {
-    squadFit = clamp(Math.round(team * 0.45 + acc * 0.3 + (100 - vol) * 0.25), 74);
   }
 
   // 3. Club Environment & Target Role Fit
@@ -302,7 +424,14 @@ export function computeLiveChemistry(candidate, coach, squad, mediaPressure, tar
   else roleFit = courage * 0.5 + acc * 0.25 + clamp(100 - Math.abs(vol - 55), 65) * 0.25;
 
   const environmentFit = clamp(Math.round(envBase * 0.62 + roleFit * 0.38), 72);
-  const overallFit = clamp(Math.round(coachFit * 0.4 + squadFit * 0.32 + environmentFit * 0.28), 72);
+  let overallFit;
+  if (squadFit !== null) {
+    overallFit = clamp(Math.round(coachFit * 0.4 + squadFit * 0.32 + environmentFit * 0.28), 72);
+  } else if (coach && coach.dimensions) {
+    overallFit = clamp(Math.round(coachFit * 0.58 + environmentFit * 0.42), 72);
+  } else {
+    overallFit = environmentFit;
+  }
   const tier = overallFit >= 82 ? 'strong' : overallFit >= 68 ? 'viable' : overallFit >= 52 ? 'conditional' : 'risk';
 
   return {

@@ -1966,6 +1966,47 @@ button {
   color: var(--text-primary);
 }
 
+.squad-chip.excluded {
+  border-color: var(--border-subtle);
+  background: transparent;
+  color: var(--text-faint);
+  text-decoration: line-through;
+  opacity: 0.6;
+}
+
+.squad-chip.excluded:hover {
+  opacity: 0.9;
+  color: var(--text-secondary);
+}
+
+.club-roster-empty {
+  padding: 13px 14px;
+  background: var(--bg-inset);
+  border: 1px dashed var(--border-default);
+  border-radius: var(--radius-sm);
+}
+
+.roster-footer-row {
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.roster-link-btn {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-muted);
+  letter-spacing: 0.03em;
+  transition: color 0.12s;
+}
+
+.roster-link-btn:hover {
+  color: var(--accent-emerald);
+}
+
 .guide-list {
   display: flex;
   flex-direction: column;

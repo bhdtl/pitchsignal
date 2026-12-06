@@ -9,7 +9,11 @@ import {
   classifyPlayerArchetype,
   getPlayerCoachTypeMatch,
 } from '../services/archetypes.js';
-import { computeLiveChemistry, extractClubsFromData } from '../services/chemistry.js';
+import {
+  computeLiveChemistry,
+  extractClubsFromData,
+  resolveChemistryClubAndSquad,
+} from '../services/chemistry.js';
 import { renderCoachRadarSvg, renderContextBars, renderRadarSvg } from './charts.js';
 import { renderSearchPicker } from './picker.js';
 
@@ -2064,9 +2068,15 @@ export function renderChemistry(state) {
 
   const candidate = players.find((p) => p.id === chemistryUi.candidateId) || players[0];
   const coach = (coaches || []).find((c) => c.id === chemistryUi.coachId) || null;
-  const clubs = extractClubsFromData(players, coaches);
+  const {
+    clubs,
+    activeClub,
+    clubRoster,
+    activeSquad: selectedSquad,
+    isClubMode,
+  } = resolveChemistryClubAndSquad(players, coaches, chemistryUi, candidate);
+  const excludedSet = new Set(chemistryUi.excludedSquadIds || []);
   const availableTeammates = players.filter((p) => p.id !== candidate.id);
-  const selectedSquad = availableTeammates.filter((p) => chemistryUi.squadIds.includes(p.id));
   const unselectedTeammates = availableTeammates.filter((p) => !chemistryUi.squadIds.includes(p.id));
 
   const chem = computeLiveChemistry(
@@ -2094,21 +2104,21 @@ export function renderChemistry(state) {
       : null;
 
   const clubItems = [
-    {
-      id: '',
-      title: t(lang, 'chemistry.customClub'),
-      subtitle: lang === 'de' ? 'Trainer & Kader frei kombinieren' : 'Combine coach & squad freely',
-      badge: 'CUSTOM',
-      searchText: 'custom frei simulation',
-    },
     ...clubs.map((cl) => ({
       id: cl.id,
       title: cl.name,
-      subtitle: `${cl.coach ? cl.coach.name : (lang === 'de' ? 'Kein Trainer' : 'No coach')} · ${cl.players.length} ${lang === 'de' ? 'Spieler' : 'players'}`,
-      badge: cl.league ? cl.league.slice(0, 12).toUpperCase() : 'CLUB',
+      subtitle: `${cl.coach ? cl.coach.name : (lang === 'de' ? 'Kein Trainer in DB' : 'No coach in DB')} · ${cl.players.length} ${lang === 'de' ? 'Spieler in DB' : 'players in DB'}`,
+      badge: cl.league ? cl.league.slice(0, 14).toUpperCase() : 'CLUB',
       initials: cl.name.slice(0, 2).toUpperCase(),
       searchText: `${cl.name} ${cl.league} ${cl.coach?.name || ''}`,
     })),
+    {
+      id: '',
+      title: t(lang, 'chemistry.customClub'),
+      subtitle: lang === 'de' ? 'Trainer & Spieler vereinsübergreifend frei wählen' : 'Freely combine coach & players across clubs',
+      badge: 'CUSTOM',
+      searchText: 'custom frei simulation',
+    },
   ];
 
   const candidateItems = players.map((p) => {
@@ -2256,41 +2266,128 @@ export function renderChemistry(state) {
         </div>
 
         <div class="chem-config-col">
-          <div class="mono-label" style="color:var(--accent-emerald);margin-bottom:8px;">${esc(t(lang, 'chemistry.squadLabel'))} (${selectedSquad.length}/5)</div>
           ${
-            selectedSquad.length < 5 && squadAddItems.length > 0
-              ? renderSearchPicker({
-                  pickerId: 'chem-squad-add',
-                  items: squadAddItems,
-                  selectedId: null,
-                  placeholder: t(lang, 'chemistry.squadAddPlaceholder'),
-                  searchPlaceholder: lang === 'de' ? 'Kader-Spieler suchen...' : 'Search teammate...',
-                  emptyLabel: lang === 'de' ? 'Kein Spieler verfügbar' : 'No players available',
-                  pickerState: picker,
-                  accentColor: 'var(--accent-emerald)',
-                })
-              : ''
-          }
-
-          ${
-            selectedSquad.length
+            isClubMode && activeClub
               ? `
-            <div class="squad-chip-grid" style="margin-top:10px;">
-              ${selectedSquad
-                .map(
-                  (tm) => `
-                <button class="squad-chip active" data-action="chem-toggle-squad" data-id="${esc(tm.id)}" title="${lang === 'de' ? 'Entfernen' : 'Remove'}">
-                  <span class="status-dot ${esc(tm.riskLevel)}"></span>
-                  <span>${esc(tm.name)}</span>
-                  <span class="mono-label" style="font-size:9.5px;">${esc(tm.position)}</span>
-                  <span style="opacity:0.6;margin-left:2px;">✕</span>
-                </button>
-              `
-                )
-                .join('')}
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
+              <div class="mono-label" style="color:var(--accent-emerald);">
+                ${lang === 'de' ? 'KADER-BASIS' : 'CLUB SQUAD'} · ${esc(activeClub.name.toUpperCase())}
+              </div>
+              <span class="pill ${clubRoster.length >= 3 ? 'pill-low' : clubRoster.length > 0 ? 'pill-moderate' : ''}">
+                ${selectedSquad.length}/${clubRoster.length} ${lang === 'de' ? 'IN DB' : 'IN DB'}
+              </span>
             </div>
+
+            ${
+              clubRoster.length
+                ? `
+              <p style="font-size:11.5px;color:var(--text-muted);line-height:1.45;margin-bottom:8px;">
+                ${
+                  lang === 'de'
+                    ? 'Automatisch aus deinen gespeicherten Spielern dieses Vereins geladen. Klicke einen Spieler an, um einen Abgang zu simulieren.'
+                    : 'Auto-loaded from your stored players at this club. Click a player to simulate a departure.'
+                }
+              </p>
+              <div class="squad-chip-grid" style="margin-top:6px;">
+                ${clubRoster
+                  .map((tm) => {
+                    const isExcluded = excludedSet.has(tm.id);
+                    const tmArch = classifyPlayerArchetype(tm).primary;
+                    return `
+                  <button
+                    class="squad-chip ${isExcluded ? 'excluded' : 'active'}"
+                    data-action="chem-toggle-exclude"
+                    data-id="${esc(tm.id)}"
+                    title="${
+                      isExcluded
+                        ? lang === 'de'
+                          ? 'Wieder in den Kader aufnehmen'
+                          : 'Include back in squad'
+                        : lang === 'de'
+                          ? 'Abgang simulieren (temporär ausblenden)'
+                          : 'Simulate departure (exclude)'
+                    }"
+                  >
+                    <span class="status-dot ${esc(tm.riskLevel)}"></span>
+                    <span class="mono-label" style="font-size:9.5px;color:${isExcluded ? 'var(--text-faint)' : tmArch.color};">${tmArch.code}</span>
+                    <span>${esc(tm.name)}</span>
+                    <span class="mono-label" style="font-size:9.5px;">${esc(tm.position)}</span>
+                  </button>
+                `;
+                  })
+                  .join('')}
+              </div>
+
+              <div class="roster-footer-row">
+                ${
+                  excludedSet.size > 0
+                    ? `<button class="roster-link-btn" data-action="chem-reset-excluded">${lang === 'de' ? 'Alle wieder aktivieren' : 'Restore all'}</button>`
+                    : `<span></span>`
+                }
+                ${
+                  clubRoster.length <= 3
+                    ? `<button class="roster-link-btn" data-action="chem-scan-club">+ ${lang === 'de' ? 'Mehr Spieler scannen' : 'Scan more players'} ↗</button>`
+                    : ''
+                }
+              </div>
+            `
+                : `
+              <div class="club-roster-empty">
+                <p style="font-size:12px;color:var(--text-secondary);line-height:1.5;">
+                  ${
+                    lang === 'de'
+                      ? `Noch keine Spieler von ${esc(activeClub.name)} in deiner Datenbank. Der Score bewertet aktuell ehrlich Trainer-, Rollen- und Medien-Fit.`
+                      : `No players from ${esc(activeClub.name)} stored yet. Overall fit currently weighs Coach, Role, and Media fit honestly.`
+                  }
+                </p>
+                <button class="btn" style="margin-top:10px;font-size:11.5px;padding:6px 11px;" data-action="chem-scan-club">
+                  + ${lang === 'de' ? `Spieler von ${esc(activeClub.name)} scannen ↗` : `Scan ${esc(activeClub.name)} players ↗`}
+                </button>
+              </div>
+            `
+            }
           `
-              : `<p style="font-size:12px;color:var(--text-muted);margin-top:10px;">${esc(t(lang, 'chemistry.squadEmpty'))}</p>`
+              : `
+            <div class="mono-label" style="color:var(--accent-emerald);margin-bottom:8px;">
+              ${lang === 'de' ? 'FREIE KADER-SIMULATION' : 'CUSTOM SQUAD SIMULATION'} (${selectedSquad.length})
+            </div>
+            ${
+              selectedSquad.length < 12 && squadAddItems.length > 0
+                ? renderSearchPicker({
+                    pickerId: 'chem-squad-add',
+                    items: squadAddItems,
+                    selectedId: null,
+                    placeholder: t(lang, 'chemistry.squadAddPlaceholder'),
+                    searchPlaceholder: lang === 'de' ? 'Kader-Spieler suchen...' : 'Search teammate...',
+                    emptyLabel: lang === 'de' ? 'Kein Spieler verfügbar' : 'No players available',
+                    pickerState: picker,
+                    accentColor: 'var(--accent-emerald)',
+                  })
+                : ''
+            }
+            ${
+              selectedSquad.length
+                ? `
+              <div class="squad-chip-grid" style="margin-top:10px;">
+                ${selectedSquad
+                  .map((tm) => {
+                    const tmArch = classifyPlayerArchetype(tm).primary;
+                    return `
+                  <button class="squad-chip active" data-action="chem-toggle-squad" data-id="${esc(tm.id)}" title="${lang === 'de' ? 'Entfernen' : 'Remove'}">
+                    <span class="status-dot ${esc(tm.riskLevel)}"></span>
+                    <span class="mono-label" style="font-size:9.5px;color:${tmArch.color};">${tmArch.code}</span>
+                    <span>${esc(tm.name)}</span>
+                    <span class="mono-label" style="font-size:9.5px;">${esc(tm.position)}</span>
+                    <span style="opacity:0.6;margin-left:2px;">✕</span>
+                  </button>
+                `;
+                  })
+                  .join('')}
+              </div>
+            `
+                : `<p style="font-size:12px;color:var(--text-muted);margin-top:10px;">${esc(t(lang, 'chemistry.squadEmpty'))}</p>`
+            }
+          `
           }
         </div>
       </div>
@@ -2329,9 +2426,19 @@ export function renderChemistry(state) {
         <div style="font-size:11px;color:var(--text-muted);margin-top:6px;">${coach ? esc(coach.name) : (lang === 'de' ? 'Ohne Trainer-Profil' : 'No coach selected')}</div>
       </div>
       <div class="stat-cell">
-        <div class="stat-value" style="color:var(--accent-emerald)">${chem.squadFit}<span style="font-size:13px;color:var(--text-muted)">/100</span></div>
+        ${
+          chem.squadFit !== null
+            ? `<div class="stat-value" style="color:var(--accent-emerald)">${chem.squadFit}<span style="font-size:13px;color:var(--text-muted)">/100</span></div>`
+            : `<div class="stat-value" style="color:var(--text-muted)">—</div>`
+        }
         <div class="mono-label">${esc(t(lang, 'chemistry.squadFit'))}</div>
-        <div style="font-size:11px;color:var(--text-muted);margin-top:6px;">${selectedSquad.length} ${lang === 'de' ? 'Spieler in Achse' : 'players in core'}</div>
+        <div style="font-size:11px;color:var(--text-muted);margin-top:6px;">
+          ${
+            selectedSquad.length > 0
+              ? `${selectedSquad.length} ${activeClub ? esc(activeClub.name) : ''} ${lang === 'de' ? 'Kader-Spieler' : 'squad players'}`
+              : (lang === 'de' ? 'Noch keine Kader-Spieler in DB' : 'No club players in DB yet')
+          }
+        </div>
       </div>
       <div class="stat-cell">
         <div class="stat-value" style="color:var(--accent-amber)">${chem.environmentFit}<span style="font-size:13px;color:var(--text-muted)">/100</span></div>
@@ -2349,7 +2456,7 @@ export function renderChemistry(state) {
           chem.pairwise.length
             ? `
           <div class="pairwise-list">
-            ${chem.pairwise
+            ${(chemistryUi.showAllPairwise ? chem.pairwise : chem.pairwise.slice(0, 6))
               .map((pw) => {
                 const col = pairStatusColor(pw.status);
                 const tmObj = selectedSquad.find((x) => x.id === pw.teammateId);
@@ -2374,8 +2481,40 @@ export function renderChemistry(state) {
               })
               .join('')}
           </div>
+          ${
+            chem.pairwise.length > 6
+              ? `
+            <div style="margin-top:12px;text-align:center;">
+              <button class="btn" data-action="chem-toggle-all-pairs">
+                ${
+                  chemistryUi.showAllPairwise
+                    ? (lang === 'de' ? 'Weniger anzeigen' : 'Show fewer')
+                    : (lang === 'de' ? `Alle ${chem.pairwise.length} Kader-Spieler anzeigen` : `Show all ${chem.pairwise.length} squad players`)
+                }
+              </button>
+            </div>
+          `
+              : ''
+          }
         `
-            : `<p style="font-size:12.5px;color:var(--text-muted);margin-top:14px;">${esc(t(lang, 'chemistry.squadEmpty'))}</p>`
+            : `
+          <div class="club-roster-empty" style="margin-top:14px;">
+            <p style="font-size:12.5px;color:var(--text-secondary);line-height:1.5;">
+              ${
+                activeClub
+                  ? (lang === 'de'
+                      ? `Für ${esc(activeClub.name)} sind noch keine Mitspieler in deiner Datenbank gespeichert. Sobald du 2–3 Spieler dieses Vereins analysierst, erscheinen sie hier automatisch in der Kader-Matrix.`
+                      : `No teammates at ${esc(activeClub.name)} are stored in your database yet. Once you analyze 2–3 players from this club, they appear here automatically.`)
+                  : esc(t(lang, 'chemistry.squadEmpty'))
+              }
+            </p>
+            ${
+              activeClub
+                ? `<button class="btn" style="margin-top:10px;font-size:11.5px;padding:6px 11px;" data-action="chem-scan-club">+ ${lang === 'de' ? `Spieler von ${esc(activeClub.name)} scannen ↗` : `Scan ${esc(activeClub.name)} players ↗`}</button>`
+                : ''
+            }
+          </div>
+        `
         }
 
         ${
