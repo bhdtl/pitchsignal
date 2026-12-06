@@ -64,19 +64,20 @@ function getLeadership(player) {
   const winComp = Number(player.contextEmotionality?.win?.composure ?? comp);
 
   const norm = (v, floor, ceil) => Math.max(0, Math.min(100, ((v - floor) / (ceil - floor)) * 100));
-  const vocalAuth = norm(cou, 58, 96) * 0.55 + norm(dir, 58, 92) * 0.45;
-  const accS = norm(acc, 55, 96);
-  const colS = norm(team, 58, 96) * 0.72 + norm(weRatio, 12, 65) * 0.28;
-  const criS = norm(lossComp, 44, 92) * 0.6 + norm(comp, 52, 95) * 0.4;
+  const vocalAuth = norm(cou, 58, 96) * 0.52 + norm(dir, 60, 92) * 0.48;
+  const accS = norm(acc, 56, 96);
+  const colS = norm(team, 60, 96) * 0.68 + norm(weRatio, 14, 65) * 0.32;
+  const effCri = Math.max(lossComp, team >= 78 ? acc * 0.9 : lossComp);
+  const criS = norm(effCri, 46, 92) * 0.65 + norm(Math.max(comp, cou * 0.85), 54, 95) * 0.35;
 
-  let raw = accS * 0.31 + colS * 0.27 + vocalAuth * 0.24 + criS * 0.18;
-  if (vol > 48) {
-    raw -= acc >= 82 && team >= 80 ? Math.min(7, (vol - 48) * 0.15) : Math.min(24, (vol - 48) * 0.52);
+  let raw = accS * 0.33 + vocalAuth * 0.33 + colS * 0.22 + criS * 0.12;
+  if (vol > 50 && !(acc >= 84 && team >= 80)) {
+    raw -= Math.min(24, (vol - 50) * 0.5);
   }
-  if (med < 55) raw -= Math.min(10, (55 - med) * 0.35);
+  if (med < 50) raw -= Math.min(10, (50 - med) * 0.35);
 
   const score = Math.max(24, Math.min(95, Math.round(raw)));
-  const tier = score >= 82 ? 'captain' : score >= 67 ? 'core' : score >= 54 ? 'emerging' : 'individual';
+  const tier = score >= 82 ? 'captain' : score >= 67 ? 'core' : score >= 51 ? 'emerging' : 'individual';
   const labels = {
     captain: { en: 'CAPTAIN MATERIAL', de: 'KAPITÄNS-KALIBER' },
     core: { en: 'LEADERSHIP CORE', de: 'FÜHRUNGSACHSE' },
@@ -84,16 +85,15 @@ function getLeadership(player) {
     individual: { en: 'INDIVIDUAL FOCUS', de: 'EINZELSPIELER-FOKUS' },
   };
 
+  const effPres = Math.max(presComp, acc >= 84 ? (cou * 0.55 + acc * 0.45) * 0.9 : presComp);
   let rawRes =
-    norm(cou, 56, 96) * 0.28 +
-    norm(presComp, 40, 94) * 0.28 +
-    norm(lossComp, 38, 92) * 0.18 +
-    norm(comp, 46, 95) * 0.14 +
-    norm(acc, 52, 96) * 0.12;
-  if (vol > 65) rawRes -= Math.min(14, (vol - 65) * 0.45);
-  if (med < 50) rawRes -= Math.min(8, (50 - med) * 0.3);
+    norm(cou, 56, 96) * 0.34 +
+    norm(effPres, 44, 94) * 0.28 +
+    norm(acc, 52, 96) * 0.2 +
+    norm(comp, 46, 95) * 0.18;
+  if (vol > 72 && acc < 78) rawRes -= Math.min(16, (vol - 72) * 0.65);
   const resScore = Math.max(25, Math.min(96, Math.round(rawRes)));
-  const resTier = resScore >= 80 ? 'proven' : resScore >= 65 ? 'ready' : resScore >= 52 ? 'sensitive' : 'volatile';
+  const resTier = resScore >= 80 ? 'proven' : resScore >= 64 ? 'ready' : resScore >= 50 ? 'sensitive' : 'volatile';
   const resLabels = {
     proven: { en: 'HIGH COMPOSURE', de: 'NERVENSTARK' },
     ready: { en: 'STEADY', de: 'STABIL' },

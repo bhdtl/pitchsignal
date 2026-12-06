@@ -196,14 +196,14 @@ export function classifyPlayerArchetype(player) {
   const dir = num(lex.directnessIndex, 68);
 
   const scores = {
-    CMD: affinity([
-      [cou, 93, 1.4],
-      [acc, 93, 1.4],
-      [team, 92, 1.2],
-      [dir, 86, 1.1],
-      [comp, 84, 0.8],
-      [vol, 24, 0.5],
-    ]),
+    CMD:
+      affinity([
+        [cou, 93, 1.4],
+        [acc, 92, 1.4],
+        [team, 90, 1.1],
+        [dir, 88, 1.2],
+        [comp, 82, 0.5],
+      ]) + (cou >= 90 && acc >= 88 && dir >= 86 && team >= 82 ? 3 : 0),
     ARC: affinity([
       [cou, 84, 1.0],
       [comp, 84, 1.2],

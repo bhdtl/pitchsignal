@@ -1009,26 +1009,26 @@ def compute_leadership_profile(
     def norm(val: float, floor: float, ceil: float) -> float:
         return max(0.0, min(100.0, (val - floor) / (ceil - floor) * 100.0))
 
-    vocal_auth = norm(courage, 58.0, 96.0) * 0.55 + norm(directness, 58.0, 92.0) * 0.45
-    accountability_s = norm(accountability, 55.0, 96.0)
-    collective_s = norm(team, 58.0, 96.0) * 0.72 + norm(we_ratio, 12.0, 65.0) * 0.28
-    crisis_s = norm(loss_comp, 44.0, 92.0) * 0.60 + norm(composure, 52.0, 95.0) * 0.40
+    vocal_auth = norm(courage, 58.0, 96.0) * 0.52 + norm(directness, 60.0, 92.0) * 0.48
+    accountability_s = norm(accountability, 56.0, 96.0)
+    collective_s = norm(team, 60.0, 96.0) * 0.68 + norm(we_ratio, 14.0, 65.0) * 0.32
+    # Crisis standfastness: rewards BOTH calm composure AND fierce accountable ownership after defeats
+    eff_crisis = max(loss_comp, accountability * 0.90 if team >= 78.0 else loss_comp)
+    crisis_s = norm(eff_crisis, 46.0, 92.0) * 0.65 + norm(max(composure, courage * 0.85), 54.0, 95.0) * 0.35
 
     raw_score = (
-        accountability_s * 0.31
-        + collective_s * 0.27
-        + vocal_auth * 0.24
-        + crisis_s * 0.18
+        accountability_s * 0.33
+        + vocal_auth * 0.33
+        + collective_s * 0.22
+        + crisis_s * 0.12
     )
 
-    if volatility > 48.0:
-        if accountability >= 82.0 and team >= 80.0:
-            raw_score -= min(7.0, (volatility - 48.0) * 0.15)
-        else:
-            raw_score -= min(24.0, (volatility - 48.0) * 0.52)
+    # Volatility ONLY reduces leadership when paired with low accountability or ego (never punish fiery accountable captains like Kimmich)
+    if volatility > 50.0 and not (accountability >= 84.0 and team >= 80.0):
+        raw_score -= min(24.0, (volatility - 50.0) * 0.50)
 
-    if media < 55.0:
-        raw_score -= min(10.0, (55.0 - media) * 0.35)
+    if media < 50.0:
+        raw_score -= min(10.0, (50.0 - media) * 0.35)
 
     score = max(24, min(95, int(round(raw_score))))
 
@@ -1038,34 +1038,32 @@ def compute_leadership_profile(
     elif score >= 67:
         tier = "core"
         label = {"en": "LEADERSHIP CORE", "de": "FÜHRUNGSACHSE"}
-    elif score >= 54:
+    elif score >= 51:
         tier = "emerging"
         label = {"en": "EMERGING VOICE", "de": "WACHSENDE STIMME"}
     else:
         tier = "individual"
         label = {"en": "INDIVIDUAL FOCUS", "de": "EINZELSPIELER-FOKUS"}
 
-    # Separate Big-Stage / Pressure Resilience score (nerve under pressure, crowds & defeats)
+    # Separate Pressure Resilience score (nerve under big crowds, finals & criticism — separates fierce courage from collapsing)
+    eff_pres = max(pres_comp, (courage * 0.55 + accountability * 0.45) * 0.90 if accountability >= 84.0 else pres_comp)
     raw_res = (
-        norm(courage, 56.0, 96.0) * 0.28
-        + norm(pres_comp, 40.0, 94.0) * 0.28
-        + norm(loss_comp, 38.0, 92.0) * 0.18
-        + norm(composure, 46.0, 95.0) * 0.14
-        + norm(accountability, 52.0, 96.0) * 0.12
+        norm(courage, 56.0, 96.0) * 0.34
+        + norm(eff_pres, 44.0, 94.0) * 0.28
+        + norm(accountability, 52.0, 96.0) * 0.20
+        + norm(composure, 46.0, 95.0) * 0.18
     )
-    if volatility > 65.0:
-        raw_res -= min(14.0, (volatility - 65.0) * 0.45)
-    if media < 50.0:
-        raw_res -= min(8.0, (50.0 - media) * 0.30)
+    if volatility > 72.0 and accountability < 78.0:
+        raw_res -= min(16.0, (volatility - 72.0) * 0.65)
 
     res_score = max(25, min(96, int(round(raw_res))))
     if res_score >= 80:
         res_tier = "proven"
         res_label = {"en": "HIGH COMPOSURE", "de": "NERVENSTARK"}
-    elif res_score >= 65:
+    elif res_score >= 64:
         res_tier = "ready"
         res_label = {"en": "STEADY", "de": "STABIL"}
-    elif res_score >= 52:
+    elif res_score >= 50:
         res_tier = "sensitive"
         res_label = {"en": "VARIABLE", "de": "SCHWANKEND"}
     else:
@@ -1290,7 +1288,7 @@ You are given a deep multi-source corpus (10-18 verified public interviews, YouT
 STRICT INTEGRITY & SUBSTANCE RULES:
 1. ZERO FABRICATION: Every quote in `evidence`, every event in `incidents`, and every `url` MUST come from the provided `VERIFIED INTERVIEW & PRESS SOURCES` (do NOT put bio/Wikipedia/Transfermarkt links into `evidence`). NEVER invent URLs or quotes.
 2. STRICTLY CHARACTER & BEHAVIORAL FOCUS (ZERO ON-PITCH TACTICS): PitchSignal is a behavioral scouting engine, NOT a tactical stats sheet. `executiveSummary`, `greenFlags`, and `redFlags` MUST focus 100% on character, mindset, communication style, crisis composure, leadership, accountability, ego/humility, work ethic, and media discipline. NEVER list on-pitch playing-style traits or tactical flaws (e.g. NEVER write about dribbling frequency, losing the ball when double-teamed, pressing passivity, crossing, or defensive positioning).
-   - For `redFlags`: Only list real behavioral, psychological, leadership, or media watchpoints backed by the sources (e.g. elevated reactivity under critical questioning, bluntness, lower collective language, or honestly note limited proof under extreme media pressure).
+   - For `redFlags`: Only list real behavioral, psychological, leadership, or media watchpoints backed by the sources (e.g. elevated reactivity under critical questioning, bluntness, lower collective language, or honestly note limited proof under extreme media pressure). IMPORTANT NUANCE: If a player publicly challenges club leadership to defend teammates or uphold standards, NEVER label that as a "bad character flaw" — frame it explicitly as a two-sided executive trade-off (huge dressing-room loyalty & courage, while requiring a strong, dialogue-ready board/sporting director).
 3. BROAD EVIDENCE COVERAGE & CLEAN QUOTES: Extract **8 to 12** of the strongest, most revealing quotes spanning as many DIFFERENT sources as possible (aim for 1 strongest quote per source URL, max 2). If a YouTube auto-caption has obvious stutters or ASR typos (e.g. "c'est c'est" or "le drip" for "le dribble"), gently clean the transcription for readability without changing meaning. Strip emojis or "(verified)" from `outlet`.
 4. REAL TIMESTAMPS: When a YouTube transcript contains `[5:44]` near the quote, output `"timestamp": "05:44"`.
 5. NO FAKE INCIDENTS: Only add entries to `incidents` if a real controversy, disciplinary event, public clash, or criticism storm is explicitly documented in the provided sources. Otherwise return `"incidents": []`.
