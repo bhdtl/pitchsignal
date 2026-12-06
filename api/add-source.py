@@ -9,6 +9,7 @@ from _lib import (
     call_openrouter,
     extract_youtube_id,
     fetch_youtube_transcript,
+    get_openrouter_key,
     make_source_id,
     read_json_body,
     send_json,
@@ -49,7 +50,7 @@ class handler(BaseHTTPRequestHandler):
         }
 
         # If OpenRouter is configured and we have transcript or user quote, extract structured signal!
-        if os.environ.get("OPENROUTER_API_KEY", "").strip() and (transcript_text or user_quote):
+        if get_openrouter_key() and (transcript_text or user_quote):
             prompt = (
                 f"Player: {player_name}\nSource title: {title}\nMatch context: {context}\n"
                 f"User note/quote: {user_quote}\n"

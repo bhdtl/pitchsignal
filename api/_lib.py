@@ -15,6 +15,45 @@ FALLBACK_OPENROUTER_MODELS = [
 ]
 FRESHNESS_STALE_DAYS = 14
 
+
+def get_env_any(*candidate_names: str) -> str:
+    """Case- and whitespace-tolerant env lookup across common aliases."""
+    # Exact match first
+    for name in candidate_names:
+        val = (os.environ.get(name) or "").strip()
+        if val:
+            return val
+    # Normalized fallback (handles accidental spaces or mixed case in env var names)
+    norm_targets = {c.strip().upper() for c in candidate_names}
+    for k, v in os.environ.items():
+        if k.strip().upper() in norm_targets and (v or "").strip():
+            return v.strip()
+    return ""
+
+
+def get_openrouter_key() -> str:
+    return get_env_any("OPENROUTER_API_KEY", "OPENROUTER_KEY", "OPEN_ROUTER_API_KEY")
+
+
+def get_tavily_key() -> str:
+    return get_env_any("TAVILY_API_KEY", "TAVILY_KEY")
+
+
+def get_supabase_url() -> str:
+    url = get_env_any("SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_URL", "VITE_SUPABASE_URL")
+    return url.rstrip("/")
+
+
+def get_supabase_key() -> str:
+    return get_env_any(
+        "SUPABASE_SERVICE_ROLE_KEY",
+        "SUPABASE_SECRET_KEY",
+        "SUPABASE_SERVICE_KEY",
+        "SUPABASE_API_KEY",
+        "SUPABASE_ANON_KEY",
+        "NEXT_PUBLIC_SUPABASE_ANON_KEY",
+    )
+
 EXCLUDED_PRESS_DOMAINS = [
     "youtube.com",
     "youtu.be",
@@ -287,7 +326,7 @@ def tavily_search(
     include_raw_content: bool = False,
     days: int | None = None,
 ) -> list[dict]:
-    api_key = os.environ.get("TAVILY_API_KEY", "").strip()
+    api_key = get_tavily_key()
     if not api_key:
         return []
 
@@ -531,7 +570,7 @@ REQUIRED JSON SCHEMA:
 
 
 def call_openrouter(messages: list[dict], max_tokens: int = 6000) -> tuple[dict | None, str | None]:
-    api_key = os.environ.get("OPENROUTER_API_KEY", "").strip()
+    api_key = get_openrouter_key()
     if not api_key:
         return None, "OPENROUTER_API_KEY is not configured in environment variables."
 
@@ -785,11 +824,8 @@ def synthesize_dossier(player_name: str, discovered_sources: list[dict], existin
 
 class SupabaseStore:
     def __init__(self):
-        self.url = os.environ.get("SUPABASE_URL", "").strip().rstrip("/")
-        self.key = (
-            os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "").strip()
-            or os.environ.get("SUPABASE_SECRET_KEY", "").strip()
-        )
+        self.url = get_supabase_url()
+        self.key = get_supabase_key()
 
     @property
     def configured(self) -> bool:

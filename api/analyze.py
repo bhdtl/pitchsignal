@@ -6,6 +6,8 @@ sys.path.insert(0, os.path.dirname(__file__))
 from _lib import (
     SupabaseStore,
     discover_player_sources,
+    get_openrouter_key,
+    get_tavily_key,
     read_json_body,
     send_json,
     slugify,
@@ -23,8 +25,8 @@ class handler(BaseHTTPRequestHandler):
             send_json(self, 400, {"error": "Please enter a valid player name."})
             return
 
-        openrouter_key = os.environ.get("OPENROUTER_API_KEY", "").strip()
-        tavily_key = os.environ.get("TAVILY_API_KEY", "").strip()
+        openrouter_key = get_openrouter_key()
+        tavily_key = get_tavily_key()
         if not openrouter_key or not tavily_key:
             send_json(
                 self,

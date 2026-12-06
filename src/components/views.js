@@ -259,11 +259,9 @@ export function renderOverview(state) {
             ? (lang === 'de'
                 ? `Backend /api/health nicht erreichbar (HTTP ${apiHealth.status}). Öffne deine Vercel-Live-URL (nicht den lokalen statischen Server) und prüfe die Vercel Function Logs.`
                 : `Backend /api/health unreachable (HTTP ${apiHealth.status}). Open your Vercel deployment URL and check Vercel Function Logs.`)
-            : `OPENROUTER_API_KEY: ${apiHealth.openrouterConfigured ? '✓' : '✕ MISSING'} · TAVILY_API_KEY: ${apiHealth.tavilyConfigured ? '✓' : '✕ MISSING'} · SUPABASE: ${apiHealth.supabaseConfigured ? '✓' : '✕ MISSING'} — ${
-                lang === 'de'
-                  ? 'Trage fehlende Keys in Vercel → Environment Variables ein und klicke danach auf Redeploy!'
-                  : 'Add missing keys in Vercel → Environment Variables, then click Redeploy!'
-              }`
+            : `ENV: ${esc(apiHealth.vercelEnv || 'unknown')} · OPENROUTER: ${apiHealth.openrouterConfigured ? '✓' : '✕'} · TAVILY: ${apiHealth.tavilyConfigured ? '✓' : '✕'} · SUPABASE_URL: ${apiHealth.supabaseUrlConfigured ? '✓' : '✕'} · SUPABASE_KEY: ${apiHealth.supabaseKeyConfigured ? '✓' : '✕'} · ${
+                lang === 'de' ? 'Gefundene Variablen in dieser Vercel-Runtime' : 'Detected env vars in this Vercel runtime'
+              }: ${(apiHealth.detectedCustomKeys || []).length ? esc(apiHealth.detectedCustomKeys.join(', ')) : 'NONE (0)'}`
         }
       </div>
     `
