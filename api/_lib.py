@@ -239,6 +239,16 @@ INTERVIEW_SIGNAL_KEYWORDS = [
     "reaktion",
     "stimmen zum spiel",
     "statement",
+    "vorzeigeprofi",
+    "führungsspieler",
+    "mentalität",
+    "porträt",
+    "kabine",
+    "kapitän",
+    "charakter",
+    "leadership",
+    "mentality",
+    "captain",
 ]
 
 
@@ -772,7 +782,7 @@ def discover_player_sources(
         (
             "press_longform",
             lambda: tavily_search(
-                f'"{player_name}" "im Interview" OR "interview" OR "speaks to" OR "opens up" OR kicker OR 11Freunde',
+                f'"{player_name}" "im Interview" OR interview OR Porträt OR Führungsspieler OR Mentalität OR Vorzeigeprofi OR leadership OR kicker OR 11Freunde',
                 max_results=8,
                 exclude_domains=EXCLUDED_PRESS_DOMAINS,
                 include_raw_content=True,
@@ -981,8 +991,8 @@ def compute_leadership_profile(
     lexicon: dict,
     age: int | float | None = 25,
 ) -> dict:
-    """Strictly calibrated executive Leadership Rating (0-100) + dressing-room tier.
-    Reserves CAPTAIN MATERIAL (>=80) for genuine top ~12-15% dressing-room commanders rather than inflating average pros.
+    """Strictly calibrated executive Leadership Rating (0-100) + separate Big-Stage / Pressure Resilience (0-100).
+    Fair to both vocal and quiet/young leaders (no age penalty), while reserving CAPTAIN MATERIAL (>=82) for top ~15%.
     """
     accountability = float(clamp_score(traits.get("accountability"), 65))
     courage = float(clamp_score(traits.get("courage"), 65))
@@ -993,58 +1003,74 @@ def compute_leadership_profile(
     directness = float(clamp_score(lexicon.get("directnessIndex"), 68))
     we_ratio = float(clamp_score(lexicon.get("weRatio"), 35))
     loss_comp = float(clamp_score((context_emotionality.get("loss") or {}).get("composure"), int(composure)))
+    pres_comp = float(clamp_score((context_emotionality.get("pressure") or {}).get("composure"), int(composure)))
     win_comp = float(clamp_score((context_emotionality.get("win") or {}).get("composure"), int(composure)))
-    try:
-        player_age = float(age if age is not None else 25)
-    except (TypeError, ValueError):
-        player_age = 25.0
 
     def norm(val: float, floor: float, ceil: float) -> float:
         return max(0.0, min(100.0, (val - floor) / (ceil - floor) * 100.0))
 
-    vocal_auth = norm(courage, 50.0, 96.0) * 0.60 + norm(directness, 52.0, 92.0) * 0.40
-    accountability_s = norm(accountability, 48.0, 96.0)
-    collective_s = norm(team, 50.0, 96.0) * 0.72 + norm(we_ratio, 10.0, 68.0) * 0.28
-    crisis_s = norm(loss_comp, 38.0, 92.0) * 0.60 + norm(composure, 46.0, 95.0) * 0.40
+    vocal_auth = norm(courage, 58.0, 96.0) * 0.55 + norm(directness, 58.0, 92.0) * 0.45
+    accountability_s = norm(accountability, 55.0, 96.0)
+    collective_s = norm(team, 58.0, 96.0) * 0.72 + norm(we_ratio, 12.0, 65.0) * 0.28
+    crisis_s = norm(loss_comp, 44.0, 92.0) * 0.60 + norm(composure, 52.0, 95.0) * 0.40
 
     raw_score = (
-        accountability_s * 0.30
-        + vocal_auth * 0.26
-        + collective_s * 0.24
-        + crisis_s * 0.20
+        accountability_s * 0.31
+        + collective_s * 0.27
+        + vocal_auth * 0.24
+        + crisis_s * 0.18
     )
 
-    # Smart volatility penalty: accountable, team-first fiery leaders (e.g. Kimmich) get a light cut;
-    # low-accountability / ego-driven hotheads lose heavily.
     if volatility > 48.0:
         if accountability >= 82.0 and team >= 80.0:
-            raw_score -= min(7.0, (volatility - 48.0) * 0.14)
+            raw_score -= min(7.0, (volatility - 48.0) * 0.15)
         else:
-            raw_score -= min(24.0, (volatility - 48.0) * 0.48)
+            raw_score -= min(24.0, (volatility - 48.0) * 0.52)
 
     if media < 55.0:
-        raw_score -= min(10.0, (55.0 - media) * 0.32)
+        raw_score -= min(10.0, (55.0 - media) * 0.35)
 
-    # Gentle dressing-room seniority curve
-    if player_age < 23.0:
-        raw_score -= (23.0 - player_age) * 1.8
-    elif player_age >= 29.0:
-        raw_score += min(3.5, (player_age - 28.0) * 0.65)
+    score = max(24, min(95, int(round(raw_score))))
 
-    score = max(25, min(94, int(round(raw_score))))
-
-    if score >= 86:
+    if score >= 82:
         tier = "captain"
         label = {"en": "CAPTAIN MATERIAL", "de": "KAPITÄNS-KALIBER"}
-    elif score >= 70:
+    elif score >= 67:
         tier = "core"
         label = {"en": "LEADERSHIP CORE", "de": "FÜHRUNGSACHSE"}
-    elif score >= 56:
+    elif score >= 54:
         tier = "emerging"
         label = {"en": "EMERGING VOICE", "de": "WACHSENDE STIMME"}
     else:
         tier = "individual"
         label = {"en": "INDIVIDUAL FOCUS", "de": "EINZELSPIELER-FOKUS"}
+
+    # Separate Big-Stage / Pressure Resilience score (nerve under pressure, crowds & defeats)
+    raw_res = (
+        norm(courage, 56.0, 96.0) * 0.28
+        + norm(pres_comp, 40.0, 94.0) * 0.28
+        + norm(loss_comp, 38.0, 92.0) * 0.18
+        + norm(composure, 46.0, 95.0) * 0.14
+        + norm(accountability, 52.0, 96.0) * 0.12
+    )
+    if volatility > 65.0:
+        raw_res -= min(14.0, (volatility - 65.0) * 0.45)
+    if media < 50.0:
+        raw_res -= min(8.0, (50.0 - media) * 0.30)
+
+    res_score = max(25, min(96, int(round(raw_res))))
+    if res_score >= 80:
+        res_tier = "proven"
+        res_label = {"en": "BIG-STAGE PROVEN", "de": "GROSSBÜHNEN-FEST"}
+    elif res_score >= 65:
+        res_tier = "ready"
+        res_label = {"en": "PRESSURE-READY", "de": "DRUCKSTABIL"}
+    elif res_score >= 52:
+        res_tier = "sensitive"
+        res_label = {"en": "CONTEXT-SENSITIVE", "de": "SITUATIONSABHÄNGIG"}
+    else:
+        res_tier = "volatile"
+        res_label = {"en": "PRESSURE-VOLATILE", "de": "DRUCKANFÄLLIG"}
 
     return {
         "score": score,
@@ -1054,6 +1080,9 @@ def compute_leadership_profile(
         "crisisStability": clamp_score(round(crisis_s), 60),
         "crisisDelta": int(round(loss_comp - win_comp)),
         "collectiveAlignment": clamp_score(round(collective_s), 60),
+        "resilienceScore": res_score,
+        "resilienceTier": res_tier,
+        "resilienceLabel": res_label,
     }
 
 

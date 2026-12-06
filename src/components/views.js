@@ -46,7 +46,7 @@ function getTopTraits(player) {
 }
 
 function getLeadership(player) {
-  if (player.leadership && typeof player.leadership.score === 'number') {
+  if (player.leadership && typeof player.leadership.resilienceScore === 'number') {
     return player.leadership;
   }
   const tr = player.traits || {};
@@ -60,31 +60,47 @@ function getLeadership(player) {
   const dir = Number(lx.directnessIndex ?? 68);
   const weRatio = Number(lx.weRatio ?? 35);
   const lossComp = Number(player.contextEmotionality?.loss?.composure ?? comp);
+  const presComp = Number(player.contextEmotionality?.pressure?.composure ?? comp);
   const winComp = Number(player.contextEmotionality?.win?.composure ?? comp);
-  const age = Number(player.age ?? 25);
 
   const norm = (v, floor, ceil) => Math.max(0, Math.min(100, ((v - floor) / (ceil - floor)) * 100));
-  const vocalAuth = norm(cou, 50, 96) * 0.6 + norm(dir, 52, 92) * 0.4;
-  const accS = norm(acc, 48, 96);
-  const colS = norm(team, 50, 96) * 0.72 + norm(weRatio, 10, 68) * 0.28;
-  const criS = norm(lossComp, 38, 92) * 0.6 + norm(comp, 46, 95) * 0.4;
+  const vocalAuth = norm(cou, 58, 96) * 0.55 + norm(dir, 58, 92) * 0.45;
+  const accS = norm(acc, 55, 96);
+  const colS = norm(team, 58, 96) * 0.72 + norm(weRatio, 12, 65) * 0.28;
+  const criS = norm(lossComp, 44, 92) * 0.6 + norm(comp, 52, 95) * 0.4;
 
-  let raw = accS * 0.3 + vocalAuth * 0.26 + colS * 0.24 + criS * 0.2;
+  let raw = accS * 0.31 + colS * 0.27 + vocalAuth * 0.24 + criS * 0.18;
   if (vol > 48) {
-    raw -= acc >= 82 && team >= 80 ? Math.min(7, (vol - 48) * 0.14) : Math.min(24, (vol - 48) * 0.48);
+    raw -= acc >= 82 && team >= 80 ? Math.min(7, (vol - 48) * 0.15) : Math.min(24, (vol - 48) * 0.52);
   }
-  if (med < 55) raw -= Math.min(10, (55 - med) * 0.32);
-  if (age < 23) raw -= (23 - age) * 1.8;
-  else if (age >= 29) raw += Math.min(3.5, (age - 28) * 0.65);
+  if (med < 55) raw -= Math.min(10, (55 - med) * 0.35);
 
-  const score = Math.max(25, Math.min(94, Math.round(raw)));
-  const tier = score >= 86 ? 'captain' : score >= 70 ? 'core' : score >= 56 ? 'emerging' : 'individual';
+  const score = Math.max(24, Math.min(95, Math.round(raw)));
+  const tier = score >= 82 ? 'captain' : score >= 67 ? 'core' : score >= 54 ? 'emerging' : 'individual';
   const labels = {
     captain: { en: 'CAPTAIN MATERIAL', de: 'KAPITÄNS-KALIBER' },
     core: { en: 'LEADERSHIP CORE', de: 'FÜHRUNGSACHSE' },
     emerging: { en: 'EMERGING VOICE', de: 'WACHSENDE STIMME' },
     individual: { en: 'INDIVIDUAL FOCUS', de: 'EINZELSPIELER-FOKUS' },
   };
+
+  let rawRes =
+    norm(cou, 56, 96) * 0.28 +
+    norm(presComp, 40, 94) * 0.28 +
+    norm(lossComp, 38, 92) * 0.18 +
+    norm(comp, 46, 95) * 0.14 +
+    norm(acc, 52, 96) * 0.12;
+  if (vol > 65) rawRes -= Math.min(14, (vol - 65) * 0.45);
+  if (med < 50) rawRes -= Math.min(8, (50 - med) * 0.3);
+  const resScore = Math.max(25, Math.min(96, Math.round(rawRes)));
+  const resTier = resScore >= 80 ? 'proven' : resScore >= 65 ? 'ready' : resScore >= 52 ? 'sensitive' : 'volatile';
+  const resLabels = {
+    proven: { en: 'BIG-STAGE PROVEN', de: 'GROSSBÜHNEN-FEST' },
+    ready: { en: 'PRESSURE-READY', de: 'DRUCKSTABIL' },
+    sensitive: { en: 'CONTEXT-SENSITIVE', de: 'SITUATIONSABHÄNGIG' },
+    volatile: { en: 'PRESSURE-VOLATILE', de: 'DRUCKANFÄLLIG' },
+  };
+
   return {
     score,
     tier,
@@ -93,7 +109,17 @@ function getLeadership(player) {
     crisisStability: Math.round(criS),
     crisisDelta: Math.round(lossComp - winComp),
     collectiveAlignment: Math.round(colS),
+    resilienceScore: resScore,
+    resilienceTier: resTier,
+    resilienceLabel: resLabels[resTier],
   };
+}
+
+function resilienceColor(tier) {
+  if (tier === 'proven') return 'var(--accent-emerald)';
+  if (tier === 'ready') return 'var(--accent-sky)';
+  if (tier === 'sensitive') return 'var(--accent-amber)';
+  return 'var(--accent-coral)';
 }
 
 function leadershipColor(tier) {
@@ -464,6 +490,13 @@ export function renderPlayerCard(player, lang) {
           <span class="kv-val" style="display:flex;align-items:center;gap:8px;">
             <strong style="color:${leadCol}">${lead.score}/100</strong>
             <span style="color:var(--text-muted);font-size:10px;">${esc(lead.label[lang])}</span>
+          </span>
+        </div>
+        <div class="kv-row">
+          <span class="kv-key">${lang === 'de' ? 'DRUCKFESTIGKEIT' : 'BIG-STAGE NERVE'}</span>
+          <span class="kv-val" style="display:flex;align-items:center;gap:8px;">
+            <strong style="color:${resilienceColor(lead.resilienceTier)}">${lead.resilienceScore}/100</strong>
+            <span style="color:var(--text-muted);font-size:10px;">${esc((lead.resilienceLabel || { en: 'PRESSURE-READY', de: 'DRUCKSTABIL' })[lang])}</span>
           </span>
         </div>
         <div class="kv-row">
@@ -962,6 +995,15 @@ export function renderDossier(state) {
                 <span class="leadership-score" style="color:${leadCol}">${lead.score}</span>
                 <span class="leadership-max">/100</span>
                 <span class="pill" style="color:${leadCol};border-color:${leadCol};background:transparent;">${esc(lead.label[lang])}</span>
+              </div>
+              <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border-subtle);">
+                <div class="mono-label" style="font-size:9.5px;">${lang === 'de' ? 'DRUCK- & BÜHNEN-FESTIGKEIT' : 'BIG-STAGE RESILIENCE'}</div>
+                <div style="display:flex;align-items:center;gap:8px;margin-top:4px;flex-wrap:wrap;">
+                  <strong style="font-family:var(--font-mono);font-size:15px;color:${resilienceColor(lead.resilienceTier)}">${lead.resilienceScore}/100</strong>
+                  <span class="pill" style="color:${resilienceColor(lead.resilienceTier)};border-color:${resilienceColor(lead.resilienceTier)};background:transparent;">
+                    ${esc((lead.resilienceLabel || { en: 'PRESSURE-READY', de: 'DRUCKSTABIL' })[lang])}
+                  </span>
+                </div>
               </div>
             </div>
             <div class="leadership-sub-grid">
