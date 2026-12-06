@@ -128,3 +128,10 @@ export async function deletePersistedCoach(coachId) {
     return { ok: false };
   }
 }
+
+export async function generateChemistryBriefLive(payload) {
+  return apiRequest('/api/chemistry', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}

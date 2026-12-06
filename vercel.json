@@ -8,6 +8,9 @@
     "api/analyze-coach.py": {
       "maxDuration": 60
     },
+    "api/chemistry.py": {
+      "maxDuration": 60
+    },
     "api/sync.py": {
       "maxDuration": 60
     },

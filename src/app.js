@@ -4,6 +4,7 @@ import {
   t,
 } from './i18n/translations.js';
 import {
+  renderChemistry,
   renderCoachDossier,
   renderCoaches,
   renderCompare,
@@ -23,9 +24,36 @@ import {
   fetchApiHealth,
   fetchPersistedCoaches,
   fetchPersistedPlayers,
+  generateChemistryBriefLive,
   persistTrackToggle,
   syncPlayerLive,
 } from './services/api.js';
+
+const CHEM_PREFS_KEY = 'pitchsignal_club_prefs';
+
+function loadClubPrefs() {
+  try {
+    const raw = localStorage.getItem(CHEM_PREFS_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch (_) {}
+  return {};
+}
+
+function saveClubPrefs(chemUi) {
+  try {
+    localStorage.setItem(
+      CHEM_PREFS_KEY,
+      JSON.stringify({
+        coachId: chemUi.coachId,
+        squadIds: chemUi.squadIds,
+        mediaPressure: chemUi.mediaPressure,
+        targetRole: chemUi.targetRole,
+      })
+    );
+  } catch (_) {}
+}
+
+const savedPrefs = loadClubPrefs();
 
 const state = {
   lang: detectInitialLanguage(),
@@ -81,6 +109,15 @@ const state = {
     showAllQuotes: false,
     showRegistry: false,
     syncing: false,
+  },
+  chemistryUi: {
+    candidateId: null,
+    coachId: savedPrefs.coachId || '',
+    squadIds: Array.isArray(savedPrefs.squadIds) ? savedPrefs.squadIds : [],
+    mediaPressure: savedPrefs.mediaPressure || 'moderate',
+    targetRole: savedPrefs.targetRole || 'leader',
+    loading: false,
+    brief: null,
   },
   modal: null, // null | 'cmd' | 'add-source'
   cmdQuery: '',
@@ -203,6 +240,56 @@ async function runCoachScan(rawName, forceRefresh = false) {
     state.coachUi.syncing = false;
     render();
     showToast(`Coach analysis error: ${err.message}`, 'error');
+  }
+}
+
+async function runChemistryBrief() {
+  if (state.chemistryUi.loading) return;
+  const candidate =
+    state.players.find((p) => p.id === state.chemistryUi.candidateId) || state.players[0];
+  if (!candidate) return;
+
+  const coach = (state.coaches || []).find((c) => c.id === state.chemistryUi.coachId) || null;
+  const squad = state.players.filter(
+    (p) => p.id !== candidate.id && state.chemistryUi.squadIds.includes(p.id)
+  );
+
+  state.chemistryUi.loading = true;
+  render();
+
+  try {
+    const res = await generateChemistryBriefLive({
+      candidateId: candidate.id,
+      coachId: coach?.id || '',
+      squadIds: squad.map((s) => s.id),
+      mediaPressure: state.chemistryUi.mediaPressure,
+      targetRole: state.chemistryUi.targetRole,
+      candidatePayload: candidate,
+      coachPayload: coach,
+      squadPayload: squad,
+    });
+    state.chemistryUi.loading = false;
+
+    if (res.ok && res.data?.brief) {
+      state.chemistryUi.brief = res.data.brief;
+      render();
+      document
+        .getElementById('chemistry-brief-section')
+        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      showToast(
+        state.lang === 'de'
+          ? 'Chemie-Gutachten und Gesprächsleitfaden erstellt.'
+          : 'Chemistry brief and interview guide generated.'
+      );
+      return;
+    }
+
+    render();
+    showToast(res.data?.error || `Chemistry API Error (HTTP ${res.status})`, 'error');
+  } catch (err) {
+    state.chemistryUi.loading = false;
+    render();
+    showToast(`Chemistry error: ${err.message}`, 'error');
   }
 }
 
@@ -336,6 +423,9 @@ async function bootstrapLiveBackend() {
     state.coachTableReady = persistedCoaches.tableReady !== false;
     if (state.players.length > 0) {
       state.selectedPlayerId = state.players[0].id;
+      if (!state.chemistryUi.candidateId) {
+        state.chemistryUi.candidateId = state.players[0].id;
+      }
       state.compareIds = [
         state.players[0].id,
         state.players[1]?.id || state.players[0].id,
@@ -343,6 +433,9 @@ async function bootstrapLiveBackend() {
     }
     if (state.coaches.length > 0) {
       state.selectedCoachId = state.coaches[0].id;
+      if (!state.chemistryUi.coachId || !state.coaches.some((c) => c.id === state.chemistryUi.coachId)) {
+        state.chemistryUi.coachId = state.coaches[0].id;
+      }
     }
   }
   state.loadingInitial = false;
@@ -363,6 +456,7 @@ function render() {
   else if (state.activeView === 'dossier') mainContent = renderDossier(state);
   else if (state.activeView === 'coaches') mainContent = renderCoaches(state);
   else if (state.activeView === 'coach-dossier') mainContent = renderCoachDossier(state);
+  else if (state.activeView === 'chemistry') mainContent = renderChemistry(state);
   else if (state.activeView === 'compare') mainContent = renderCompare(state);
 
   root.innerHTML = `
@@ -513,6 +607,47 @@ document.addEventListener('click', (e) => {
     return;
   }
 
+  if (action === 'open-chemistry-for') {
+    state.chemistryUi.candidateId = actionEl.dataset.id;
+    state.chemistryUi.squadIds = state.chemistryUi.squadIds.filter((x) => x !== actionEl.dataset.id);
+    state.activeView = 'chemistry';
+    render();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    return;
+  }
+
+  if (action === 'chem-media') {
+    state.chemistryUi.mediaPressure = actionEl.dataset.val;
+    saveClubPrefs(state.chemistryUi);
+    render();
+    return;
+  }
+
+  if (action === 'chem-role') {
+    state.chemistryUi.targetRole = actionEl.dataset.val;
+    saveClubPrefs(state.chemistryUi);
+    render();
+    return;
+  }
+
+  if (action === 'chem-toggle-squad') {
+    const id = actionEl.dataset.id;
+    const exists = state.chemistryUi.squadIds.includes(id);
+    if (exists) {
+      state.chemistryUi.squadIds = state.chemistryUi.squadIds.filter((x) => x !== id);
+    } else if (state.chemistryUi.squadIds.length < 5) {
+      state.chemistryUi.squadIds = [...state.chemistryUi.squadIds, id];
+    }
+    saveClubPrefs(state.chemistryUi);
+    render();
+    return;
+  }
+
+  if (action === 'run-chemistry-brief') {
+    runChemistryBrief();
+    return;
+  }
+
   if (action === 'toggle-track') {
     e.stopPropagation();
     const p = state.players.find((x) => x.id === actionEl.dataset.id);
@@ -653,6 +788,18 @@ document.addEventListener('change', (e) => {
   if (e.target.dataset.action === 'compare-select') {
     const slot = Number(e.target.dataset.slot);
     state.compareIds[slot] = e.target.value;
+    render();
+    return;
+  }
+  if (e.target.dataset.action === 'chem-select-candidate') {
+    state.chemistryUi.candidateId = e.target.value;
+    state.chemistryUi.squadIds = state.chemistryUi.squadIds.filter((x) => x !== e.target.value);
+    render();
+    return;
+  }
+  if (e.target.dataset.action === 'chem-select-coach') {
+    state.chemistryUi.coachId = e.target.value;
+    saveClubPrefs(state.chemistryUi);
     render();
   }
 });

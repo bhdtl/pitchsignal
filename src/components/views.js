@@ -1,5 +1,6 @@
 import { COACH_DIM_META, TRAIT_META } from '../data/players.js';
 import { t } from '../i18n/translations.js';
+import { computeLiveChemistry } from '../services/chemistry.js';
 import { renderCoachRadarSvg, renderContextBars, renderRadarSvg } from './charts.js';
 
 function esc(str) {
@@ -86,6 +87,7 @@ const ICONS = {
   swap: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="16 3 21 8 16 13"/><line x1="21" y1="8" x2="9" y2="8"/><polyline points="8 21 3 16 8 11"/><line x1="3" y1="16" x2="15" y2="16"/></svg>`,
   trash: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>`,
   coach: `<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="14" rx="1"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="18" x2="12" y2="21"/><circle cx="9" cy="10" r="1.5"/><path d="M13 13l3-3m0 0h-2.5m2.5 0v2.5"/></svg>`,
+  chemistry: `<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="6" cy="12" r="3"/><circle cx="18" cy="6" r="3"/><circle cx="18" cy="18" r="3"/><line x1="8.7" y1="10.7" x2="15.3" y2="7.3"/><line x1="8.7" y1="13.3" x2="15.3" y2="16.7"/></svg>`,
 };
 
 export function renderSidebar(state) {
@@ -133,6 +135,9 @@ export function renderSidebar(state) {
             <span class="nav-item-left">${ICONS.coach}<span>${esc(t(lang, 'nav.coaches'))}</span></span>
             <span class="kbd">${(coaches || []).length}</span>
           </button>
+          <button class="nav-item ${activeView === 'chemistry' ? 'active' : ''}" data-action="nav" data-view="chemistry">
+            <span class="nav-item-left">${ICONS.chemistry}<span>${esc(t(lang, 'nav.chemistry'))}</span></span>
+          </button>
           <button class="nav-item ${activeView === 'compare' ? 'active' : ''}" data-action="nav" data-view="compare">
             <span class="nav-item-left">${ICONS.compare}<span>${esc(t(lang, 'nav.compare'))}</span></span>
           </button>
@@ -164,7 +169,9 @@ export function renderSidebar(state) {
 
       <div class="sidebar-footer">
         ${
-          (activeView === 'dossier' && players.length > 0) || (activeView === 'coach-dossier' && (coaches || []).length > 0)
+          (activeView === 'dossier' && players.length > 0) ||
+          (activeView === 'coach-dossier' && (coaches || []).length > 0) ||
+          (activeView === 'chemistry' && state.chemistryUi?.brief)
             ? `<button class="btn" style="width:100%" data-action="print-brief">${ICONS.print}<span>${esc(t(lang, 'nav.printBrief'))}</span></button>`
             : ''
         }
@@ -189,6 +196,7 @@ export function renderTopbar(state) {
   if (activeView === 'overview') trail = lang === 'de' ? 'ÜBERSICHT / SUCHE' : 'OVERVIEW / SEARCH';
   else if (activeView === 'directory') trail = lang === 'de' ? 'VERZEICHNIS / ALLE SPIELER' : 'DIRECTORY / ALL PLAYERS';
   else if (activeView === 'compare') trail = lang === 'de' ? 'VERGLEICH / DIREKT' : 'COMPARE / HEAD-TO-HEAD';
+  else if (activeView === 'chemistry') trail = lang === 'de' ? 'KADER-CHEMIE / FIT-CHECK' : 'TEAM CHEMISTRY / FIT CHECK';
   else if (activeView === 'coaches') trail = lang === 'de' ? 'TRAINER / PROFILE' : 'COACHES / PROFILES';
   else if (activeView === 'coach-dossier') {
     trail = currentCoach
@@ -694,6 +702,10 @@ export function renderDossier(state) {
           <button class="btn" data-action="compare-with" data-id="${esc(player.id)}">
             ${ICONS.swap}
             <span>${esc(t(lang, 'dossier.compareBtn'))}</span>
+          </button>
+          <button class="btn" data-action="open-chemistry-for" data-id="${esc(player.id)}">
+            ${ICONS.chemistry}
+            <span>${esc(t(lang, 'nav.chemistry'))}</span>
           </button>
           <button class="btn btn-ghost" style="color:var(--text-muted);padding:7px 9px;" data-action="delete-player" data-id="${esc(player.id)}" title="${lang === 'de' ? 'Profil löschen' : 'Delete profile'}">
             ${ICONS.trash}
@@ -1881,6 +1893,334 @@ export function renderCoachDossier(state) {
         `
             : ''
         }
+      </section>
+    `
+        : ''
+    }
+  `;
+}
+
+function chemTierColor(tier) {
+  if (tier === 'strong') return 'var(--accent-emerald)';
+  if (tier === 'viable') return 'var(--accent-sky)';
+  if (tier === 'conditional') return 'var(--accent-amber)';
+  return 'var(--accent-coral)';
+}
+
+export function renderChemistry(state) {
+  const { lang, players, coaches, chemistryUi } = state;
+
+  if (!players.length) {
+    return `
+      <div class="panel panel-pad" style="text-align:center;padding:48px 24px;">
+        <div class="mono-label" style="color:var(--accent-emerald);margin-bottom:8px;">${esc(t(lang, 'chemistry.emptyPlayersTitle'))}</div>
+        <p style="font-size:13.5px;color:var(--text-secondary);max-width:460px;margin:0 auto 18px;">
+          ${esc(t(lang, 'chemistry.emptyPlayersDesc'))}
+        </p>
+        <button class="btn btn-primary" data-action="nav" data-view="overview">
+          ${lang === 'de' ? 'Zur Spielersuche ↗' : 'Go to Player Search ↗'}
+        </button>
+      </div>
+    `;
+  }
+
+  const candidate = players.find((p) => p.id === chemistryUi.candidateId) || players[0];
+  const coach = (coaches || []).find((c) => c.id === chemistryUi.coachId) || null;
+  const availableTeammates = players.filter((p) => p.id !== candidate.id);
+  const selectedSquad = availableTeammates.filter((p) => chemistryUi.squadIds.includes(p.id));
+
+  const chem = computeLiveChemistry(
+    candidate,
+    coach,
+    selectedSquad,
+    chemistryUi.mediaPressure,
+    chemistryUi.targetRole,
+    lang
+  );
+  const tierCol = chemTierColor(chem.tier);
+  const brief =
+    chemistryUi.brief &&
+    chemistryUi.brief.candidateId === candidate.id &&
+    (chemistryUi.brief.coachId || '') === (coach?.id || '') &&
+    chemistryUi.brief.mediaPressure === chemistryUi.mediaPressure &&
+    chemistryUi.brief.targetRole === chemistryUi.targetRole
+      ? chemistryUi.brief
+      : null;
+
+  return `
+    <div class="section-header" style="margin-bottom:18px;">
+      <div>
+        <h1 class="section-title" style="font-size:22px;">${esc(t(lang, 'chemistry.title'))}</h1>
+        <p class="section-sub">${esc(t(lang, 'chemistry.subtitle'))}</p>
+      </div>
+      ${
+        !coaches.length
+          ? `<button class="btn" data-action="nav" data-view="coaches">${ICONS.coach}<span>${lang === 'de' ? 'Trainer analysieren ↗' : 'Analyze a Coach ↗'}</span></button>`
+          : ''
+      }
+    </div>
+
+    <section class="chem-config-panel panel">
+      <div class="chem-config-grid">
+        <div class="chem-config-col">
+          <div class="mono-label" style="color:var(--accent-canary)">${esc(t(lang, 'chemistry.candidateLabel'))}</div>
+          <select class="select-input" data-action="chem-select-candidate">
+            ${players
+              .map(
+                (p) =>
+                  `<option value="${esc(p.id)}" ${p.id === candidate.id ? 'selected' : ''}>${esc(p.name)} (${esc(p.position)} · ${esc(p.club)})</option>`
+              )
+              .join('')}
+          </select>
+          <div style="margin-top:10px;display:flex;flex-wrap:wrap;gap:6px;">
+            <span class="pill" style="color:${candidate.archetypeColor};border-color:${candidate.archetypeColor}55;">● ${esc(candidate.archetype[lang])}</span>
+            <span class="pill pill-${esc(candidate.riskLevel)}">${esc(t(lang, `riskLevels.${candidate.riskLevel}`))}</span>
+          </div>
+        </div>
+
+        <div class="chem-config-col">
+          <div class="mono-label" style="color:var(--accent-sky)">${esc(t(lang, 'chemistry.coachLabel'))}</div>
+          <select class="select-input" data-action="chem-select-coach">
+            <option value="">${esc(t(lang, 'chemistry.noCoach'))}</option>
+            ${(coaches || [])
+              .map(
+                (c) =>
+                  `<option value="${esc(c.id)}" ${c.id === (coach?.id || '') ? 'selected' : ''}>${esc(c.name)} (${esc(c.club)})</option>`
+              )
+              .join('')}
+          </select>
+
+          <div style="margin-top:12px;">
+            <div class="mono-label">${esc(t(lang, 'chemistry.mediaLabel'))}</div>
+            <div class="filter-tags" style="margin-top:6px;">
+              ${[
+                ['calm', t(lang, 'chemistry.mediaCalm')],
+                ['moderate', t(lang, 'chemistry.mediaModerate')],
+                ['extreme', t(lang, 'chemistry.mediaExtreme')],
+              ]
+                .map(
+                  ([val, lbl]) =>
+                    `<button class="filter-tag ${chemistryUi.mediaPressure === val ? 'active' : ''}" data-action="chem-media" data-val="${val}">${esc(lbl)}</button>`
+                )
+                .join('')}
+            </div>
+          </div>
+
+          <div style="margin-top:12px;">
+            <div class="mono-label">${esc(t(lang, 'chemistry.roleLabel'))}</div>
+            <div class="filter-tags" style="margin-top:6px;">
+              ${[
+                ['leader', t(lang, 'chemistry.roleLeader')],
+                ['stabilizer', t(lang, 'chemistry.roleStabilizer')],
+                ['spark', t(lang, 'chemistry.roleSpark')],
+              ]
+                .map(
+                  ([val, lbl]) =>
+                    `<button class="filter-tag ${chemistryUi.targetRole === val ? 'active' : ''}" data-action="chem-role" data-val="${val}">${esc(lbl)}</button>`
+                )
+                .join('')}
+            </div>
+          </div>
+        </div>
+
+        <div class="chem-config-col">
+          <div class="mono-label" style="color:var(--accent-emerald)">${esc(t(lang, 'chemistry.squadLabel'))} (${selectedSquad.length}/5)</div>
+          <p style="font-size:11.5px;color:var(--text-muted);margin-top:4px;">${esc(t(lang, 'chemistry.squadHint'))}</p>
+          ${
+            availableTeammates.length
+              ? `
+            <div class="squad-chip-grid">
+              ${availableTeammates
+                .map((tm) => {
+                  const active = chemistryUi.squadIds.includes(tm.id);
+                  return `
+                  <button class="squad-chip ${active ? 'active' : ''}" data-action="chem-toggle-squad" data-id="${esc(tm.id)}">
+                    <span class="status-dot ${esc(tm.riskLevel)}"></span>
+                    <span>${esc(tm.name)}</span>
+                    <span class="mono-label" style="font-size:9.5px;">${esc(tm.position)}</span>
+                  </button>
+                `;
+                })
+                .join('')}
+            </div>
+          `
+              : `<p style="font-size:12px;color:var(--text-faint);margin-top:10px;">${esc(t(lang, 'chemistry.squadEmpty'))}</p>`
+          }
+        </div>
+      </div>
+    </section>
+
+    <div class="stat-bar" style="margin-top:18px;">
+      <div class="stat-cell">
+        <div class="stat-value" style="color:${tierCol}">${chem.overallFit}<span style="font-size:13px;color:var(--text-muted)">/100</span></div>
+        <div class="mono-label">${esc(t(lang, 'chemistry.overallFit'))}</div>
+        <div style="margin-top:6px;"><span class="pill" style="color:${tierCol};border-color:${tierCol};background:transparent;">${esc(t(lang, `chemistry.tiers.${chem.tier}`))}</span></div>
+      </div>
+      <div class="stat-cell">
+        <div class="stat-value" style="color:var(--accent-sky)">${chem.coachFit}<span style="font-size:13px;color:var(--text-muted)">/100</span></div>
+        <div class="mono-label">${esc(t(lang, 'chemistry.coachFit'))}</div>
+        <div style="font-size:11px;color:var(--text-muted);margin-top:6px;">${coach ? esc(coach.name) : (lang === 'de' ? 'Basis-Bewertung' : 'Baseline score')}</div>
+      </div>
+      <div class="stat-cell">
+        <div class="stat-value" style="color:var(--accent-emerald)">${chem.squadFit}<span style="font-size:13px;color:var(--text-muted)">/100</span></div>
+        <div class="mono-label">${esc(t(lang, 'chemistry.squadFit'))}</div>
+        <div style="font-size:11px;color:var(--text-muted);margin-top:6px;">${selectedSquad.length} ${lang === 'de' ? 'Kader-Spieler aktiv' : 'core teammates'}</div>
+      </div>
+      <div class="stat-cell">
+        <div class="stat-value" style="color:var(--accent-amber)">${chem.environmentFit}<span style="font-size:13px;color:var(--text-muted)">/100</span></div>
+        <div class="mono-label">${esc(t(lang, 'chemistry.envFit'))}</div>
+        <div style="font-size:11px;color:var(--text-muted);margin-top:6px;">${esc(t(lang, `chemistry.media${chemistryUi.mediaPressure[0].toUpperCase() + chemistryUi.mediaPressure.slice(1)}`))}</div>
+      </div>
+    </div>
+
+    <section class="telemetry-grid">
+      <div class="panel panel-pad">
+        <h2 class="section-title">${esc(t(lang, 'chemistry.breakdownTitle'))}</h2>
+        <div class="trait-bar-list" style="margin-top:14px;">
+          ${[
+            [t(lang, 'chemistry.coachFit'), chem.coachFit, 'var(--accent-sky)'],
+            [t(lang, 'chemistry.squadFit'), chem.squadFit, 'var(--accent-emerald)'],
+            [t(lang, 'chemistry.envFit'), chem.environmentFit, 'var(--accent-amber)'],
+            [t(lang, 'chemistry.roleAlignment'), chem.roleFit, 'var(--accent-violet)'],
+          ]
+            .map(
+              ([lbl, val, col]) => `
+            <div style="padding:8px 10px;background:var(--bg-inset);border:1px solid var(--border-subtle);border-radius:var(--radius-sm);">
+              <div class="trait-bar-head">
+                <span class="mono-label" style="color:var(--text-primary)">${esc(lbl.toUpperCase())}</span>
+                <span class="trait-bar-score" style="color:${col}">${val}/100</span>
+              </div>
+              <div class="bar-track"><div class="bar-fill" style="width:${val}%;background:${col}"></div></div>
+            </div>
+          `
+            )
+            .join('')}
+        </div>
+
+        ${
+          chem.squadImpact.beforeLeadership !== null
+            ? `
+          <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border-subtle);">
+            <div class="mono-label">${esc(t(lang, 'chemistry.impactTitle'))}</div>
+            <div class="metric-pair" style="margin-top:10px;">
+              <div class="metric-tile">
+                <div class="mono-label">${esc(t(lang, 'chemistry.impactLead'))}</div>
+                <div class="metric-tile-val" style="font-size:18px;color:var(--accent-emerald)">
+                  ${chem.squadImpact.beforeLeadership} → ${chem.squadImpact.afterLeadership}
+                </div>
+              </div>
+              <div class="metric-tile">
+                <div class="mono-label">${esc(t(lang, 'chemistry.impactVol'))}</div>
+                <div class="metric-tile-val" style="font-size:18px;color:${chem.squadImpact.afterVolatility > chem.squadImpact.beforeVolatility ? 'var(--accent-coral)' : 'var(--accent-sky)'}">
+                  ${chem.squadImpact.beforeVolatility} → ${chem.squadImpact.afterVolatility}
+                </div>
+              </div>
+            </div>
+          </div>
+        `
+            : ''
+        }
+      </div>
+
+      <div class="panel panel-pad" style="display:flex;flex-direction:column;justify-content:space-between;gap:16px;">
+        <div>
+          <h2 class="section-title">${esc(t(lang, 'chemistry.instantTitle'))}</h2>
+          <div class="flags-stack" style="margin-top:12px;">
+            ${
+              chem.signals.positive.length
+                ? `
+              <div class="flag-card green">
+                <div class="mono-label" style="color:var(--accent-emerald)">${esc(t(lang, 'chemistry.synergiesTitle'))}</div>
+                <ul class="flag-list">
+                  ${chem.signals.positive.map((s) => `<li>${esc(cleanProse(s))}</li>`).join('')}
+                </ul>
+              </div>
+            `
+                : ''
+            }
+            ${
+              chem.signals.watch.length
+                ? `
+              <div class="flag-card red">
+                <div class="mono-label" style="color:var(--accent-coral)">${esc(t(lang, 'dossier.redFlags'))}</div>
+                <ul class="flag-list">
+                  ${chem.signals.watch.map((s) => `<li>${esc(cleanProse(s))}</li>`).join('')}
+                </ul>
+              </div>
+            `
+                : ''
+            }
+          </div>
+        </div>
+
+        <button class="btn btn-primary" style="width:100%;height:42px;" data-action="run-chemistry-brief" ${chemistryUi.loading ? 'disabled' : ''}>
+          ${esc(chemistryUi.loading ? t(lang, 'chemistry.generating') : t(lang, 'chemistry.generateCta'))} ↗
+        </button>
+      </div>
+    </section>
+
+    ${
+      brief
+        ? `
+      <section class="verdict-grid" id="chemistry-brief-section">
+        <div class="panel panel-pad">
+          <div class="mono-label" style="color:${tierCol}">${esc(t(lang, 'chemistry.verdictTitle'))}</div>
+          <p class="verdict-text">${esc(cleanProse(brief.verdict[lang]))}</p>
+        </div>
+        <div class="flags-stack">
+          <div class="flag-card green">
+            <div class="mono-label" style="color:var(--accent-emerald)">${esc(t(lang, 'chemistry.synergiesTitle'))}</div>
+            <ul class="flag-list">
+              ${(brief.synergies[lang] || []).map((s) => `<li>${esc(cleanProse(s))}</li>`).join('')}
+            </ul>
+          </div>
+          <div class="flag-card red">
+            <div class="mono-label" style="color:var(--accent-coral)">${esc(t(lang, 'chemistry.frictionTitle'))}</div>
+            <ul class="flag-list">
+              ${(brief.frictionScenarios[lang] || []).map((s) => `<li>${esc(cleanProse(s))}</li>`).join('')}
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel panel-pad">
+        <div class="section-header" style="margin-bottom:14px;">
+          <div>
+            <h2 class="section-title">${esc(t(lang, 'chemistry.guideTitle'))}</h2>
+            <p class="section-sub">${esc(t(lang, 'chemistry.guideSub'))}</p>
+          </div>
+          <button class="btn" data-action="print-brief">${ICONS.print}<span>${esc(t(lang, 'nav.printBrief'))}</span></button>
+        </div>
+
+        <div class="guide-list">
+          ${(brief.interviewGuide || [])
+            .map(
+              (item, idx) => `
+            <article class="guide-card">
+              <div class="guide-head">
+                <span class="mono-label" style="color:var(--accent-canary)">0${idx + 1}</span>
+                <span class="pill">${esc(item.topic[lang])}</span>
+              </div>
+              <div class="guide-question">„${esc(cleanProse(item.question[lang]))}“</div>
+              <div class="guide-basis">
+                <span class="mono-label">${esc(t(lang, 'chemistry.basisLabel'))}:</span>
+                <span>${esc(cleanProse(item.basis[lang]))}</span>
+              </div>
+              <div class="guide-signals">
+                <div class="guide-signal-box green">
+                  <div class="mono-label" style="color:var(--accent-emerald)">${esc(t(lang, 'chemistry.greenLabel'))}</div>
+                  <p>${esc(cleanProse(item.greenSignal[lang]))}</p>
+                </div>
+                <div class="guide-signal-box red">
+                  <div class="mono-label" style="color:var(--accent-coral)">${esc(t(lang, 'chemistry.redLabel'))}</div>
+                  <p>${esc(cleanProse(item.redSignal[lang]))}</p>
+                </div>
+              </div>
+            </article>
+          `
+            )
+            .join('')}
+        </div>
       </section>
     `
         : ''
