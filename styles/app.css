@@ -1585,9 +1585,9 @@ button {
   white-space: nowrap;
 }
 
-/* ==================== CHEMISTRY ENGINE & INTERVIEW GUIDE ==================== */
+/* ==================== CHEMISTRY ENGINE & APPLE SEARCH PICKER ==================== */
 .chem-config-panel {
-  overflow: hidden;
+  overflow: visible;
 }
 
 .chem-config-grid {
@@ -1603,6 +1603,249 @@ button {
 
 .chem-config-col:last-child {
   border-right: none;
+}
+
+/* Apple-like Spotlight Search Picker */
+.apple-picker {
+  position: relative;
+  width: 100%;
+}
+
+.apple-picker-trigger {
+  width: 100%;
+  min-height: 40px;
+  padding: 7px 11px;
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+  transition: border-color 0.14s, background 0.14s, box-shadow 0.14s;
+}
+
+.apple-picker-trigger:hover {
+  border-color: var(--border-strong);
+  background: #0e0e12;
+}
+
+.apple-picker.open .apple-picker-trigger {
+  border-color: var(--border-strong);
+  box-shadow: 0 0 0 2px rgba(244, 244, 246, 0.08);
+}
+
+.apple-picker-value {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.picker-mini-avatar {
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--border-default);
+  background: var(--bg-elevated);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+  flex-shrink: 0;
+}
+
+.picker-text-group {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.picker-title {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.picker-sub {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.picker-placeholder {
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.picker-badge {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  padding: 2px 5px;
+  border: 1px solid var(--border-default);
+  background: var(--bg-elevated);
+  border-radius: var(--radius-xs);
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.apple-picker-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  z-index: 45;
+  background: rgba(18, 18, 22, 0.96);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.65);
+  overflow: hidden;
+}
+
+.apple-picker-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: rgba(9, 9, 11, 0.65);
+}
+
+.apple-picker-input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: none;
+  outline: none;
+  font-size: 13px;
+  color: var(--text-primary);
+}
+
+.picker-clear {
+  font-size: 11px;
+  color: var(--text-muted);
+  padding: 2px 4px;
+}
+
+.picker-clear:hover {
+  color: var(--text-primary);
+}
+
+.apple-picker-list {
+  max-height: 248px;
+  overflow-y: auto;
+  padding: 5px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.apple-picker-option {
+  width: 100%;
+  padding: 7px 9px;
+  border-radius: var(--radius-sm);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+  transition: background 0.1s;
+}
+
+.apple-picker-option:hover,
+.apple-picker-option.highlighted {
+  background: var(--bg-hover);
+}
+
+.apple-picker-option.selected {
+  background: rgba(62, 207, 142, 0.08);
+}
+
+.apple-picker-empty {
+  padding: 18px 12px;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+/* Pairwise Chemistry Matrix */
+.pairwise-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.pairwise-row {
+  padding: 12px 14px;
+  background: var(--bg-inset);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+}
+
+.pairwise-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.pairwise-reason {
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 1.45;
+  margin-top: 6px;
+}
+
+/* 3-Scenario Season Stress Test */
+.stress-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+
+.stress-card {
+  padding: 16px;
+  background: var(--bg-inset);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.stress-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.stress-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.stress-text {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  line-height: 1.55;
 }
 
 .squad-chip-grid {
@@ -1958,6 +2201,7 @@ button {
   .player-grid,
   .filter-columns,
   .chem-config-grid,
+  .stress-grid,
   .guide-signals {
     grid-template-columns: 1fr;
   }

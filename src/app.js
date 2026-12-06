@@ -28,6 +28,7 @@ import {
   persistTrackToggle,
   syncPlayerLive,
 } from './services/api.js';
+import { extractClubsFromData } from './services/chemistry.js';
 
 const CHEM_PREFS_KEY = 'pitchsignal_club_prefs';
 
@@ -44,6 +45,7 @@ function saveClubPrefs(chemUi) {
     localStorage.setItem(
       CHEM_PREFS_KEY,
       JSON.stringify({
+        clubId: chemUi.clubId,
         coachId: chemUi.coachId,
         squadIds: chemUi.squadIds,
         mediaPressure: chemUi.mediaPressure,
@@ -111,6 +113,7 @@ const state = {
     syncing: false,
   },
   chemistryUi: {
+    clubId: savedPrefs.clubId || '',
     candidateId: null,
     coachId: savedPrefs.coachId || '',
     squadIds: Array.isArray(savedPrefs.squadIds) ? savedPrefs.squadIds : [],
@@ -118,6 +121,11 @@ const state = {
     targetRole: savedPrefs.targetRole || 'leader',
     loading: false,
     brief: null,
+  },
+  picker: {
+    openId: null,
+    query: '',
+    highlightIndex: 0,
   },
   modal: null, // null | 'cmd' | 'add-source'
   cmdQuery: '',
@@ -258,8 +266,11 @@ async function runChemistryBrief() {
   render();
 
   try {
+    const clubs = extractClubsFromData(state.players, state.coaches);
+    const activeClub = clubs.find((c) => c.id === state.chemistryUi.clubId);
     const res = await generateChemistryBriefLive({
       candidateId: candidate.id,
+      clubName: activeClub?.name || '',
       coachId: coach?.id || '',
       squadIds: squad.map((s) => s.id),
       mediaPressure: state.chemistryUi.mediaPressure,
@@ -278,8 +289,8 @@ async function runChemistryBrief() {
         ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       showToast(
         state.lang === 'de'
-          ? 'Chemie-Gutachten und Gesprächsleitfaden erstellt.'
-          : 'Chemistry brief and interview guide generated.'
+          ? 'Chemie-Gutachten und Saison-Stresstest erstellt.'
+          : 'Chemistry report and season stress test generated.'
       );
       return;
     }
@@ -488,12 +499,90 @@ function render() {
   }
 }
 
+function applyPickerSelection(pickerId, id) {
+  if (pickerId === 'compare-a') {
+    state.compareIds[0] = id;
+  } else if (pickerId === 'compare-b') {
+    state.compareIds[1] = id;
+  } else if (pickerId === 'chem-candidate') {
+    state.chemistryUi.candidateId = id;
+    state.chemistryUi.squadIds = state.chemistryUi.squadIds.filter((x) => x !== id);
+  } else if (pickerId === 'chem-coach') {
+    state.chemistryUi.coachId = id;
+    saveClubPrefs(state.chemistryUi);
+  } else if (pickerId === 'chem-club') {
+    state.chemistryUi.clubId = id;
+    if (id) {
+      const clubs = extractClubsFromData(state.players, state.coaches);
+      const club = clubs.find((c) => c.id === id);
+      if (club) {
+        if (club.coach) state.chemistryUi.coachId = club.coach.id;
+        state.chemistryUi.mediaPressure = club.mediaPressure;
+        const candId = state.chemistryUi.candidateId || state.players[0]?.id;
+        const clubTeammates = club.players
+          .filter((p) => p.id !== candId)
+          .slice(0, 5)
+          .map((p) => p.id);
+        state.chemistryUi.squadIds = clubTeammates;
+      }
+    }
+    saveClubPrefs(state.chemistryUi);
+  } else if (pickerId === 'chem-squad-add') {
+    if (id && !state.chemistryUi.squadIds.includes(id) && state.chemistryUi.squadIds.length < 5) {
+      state.chemistryUi.squadIds = [...state.chemistryUi.squadIds, id];
+      saveClubPrefs(state.chemistryUi);
+    }
+  }
+  state.picker.openId = null;
+  state.picker.query = '';
+  state.picker.highlightIndex = 0;
+  render();
+}
+
 // Event Delegation
 document.addEventListener('click', (e) => {
+  // Close open Apple search picker when clicking outside
+  if (state.picker.openId && !e.target.closest('[data-picker-root]')) {
+    state.picker.openId = null;
+    state.picker.query = '';
+    state.picker.highlightIndex = 0;
+    render();
+  }
+
   const actionEl = e.target.closest('[data-action]');
   if (!actionEl) return;
 
   const action = actionEl.dataset.action;
+
+  if (action === 'picker-toggle') {
+    const pid = actionEl.dataset.picker;
+    if (state.picker.openId === pid) {
+      state.picker.openId = null;
+      state.picker.query = '';
+    } else {
+      state.picker.openId = pid;
+      state.picker.query = '';
+      state.picker.highlightIndex = 0;
+    }
+    render();
+    if (state.picker.openId) {
+      setTimeout(() => document.getElementById(`picker-search-${pid}`)?.focus(), 10);
+    }
+    return;
+  }
+
+  if (action === 'picker-clear-query') {
+    state.picker.query = '';
+    state.picker.highlightIndex = 0;
+    render();
+    setTimeout(() => document.getElementById(`picker-search-${actionEl.dataset.picker}`)?.focus(), 10);
+    return;
+  }
+
+  if (action === 'picker-select') {
+    applyPickerSelection(actionEl.dataset.picker, actionEl.dataset.id);
+    return;
+  }
 
   if (action === 'close-modal-backdrop') {
     if (e.target === actionEl) {
@@ -764,6 +853,12 @@ document.addEventListener('click', (e) => {
 });
 
 document.addEventListener('input', (e) => {
+  if (e.target.dataset.pickerInput) {
+    state.picker.query = e.target.value;
+    state.picker.highlightIndex = 0;
+    render();
+    return;
+  }
   if (e.target.id === 'discovery-input') {
     state.discovery.query = e.target.value;
     return;
@@ -876,6 +971,33 @@ document.addEventListener('keydown', (e) => {
     render();
     if (state.modal === 'cmd') {
       setTimeout(() => document.getElementById('cmd-input')?.focus(), 10);
+    }
+    return;
+  }
+
+  if (e.key === 'Escape' && state.picker.openId) {
+    state.picker.openId = null;
+    state.picker.query = '';
+    state.picker.highlightIndex = 0;
+    render();
+    return;
+  }
+
+  if (state.picker.openId && (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter')) {
+    const opts = Array.from(document.querySelectorAll('.apple-picker-option'));
+    if (!opts.length) return;
+    e.preventDefault();
+    if (e.key === 'ArrowDown') {
+      state.picker.highlightIndex = (state.picker.highlightIndex + 1) % opts.length;
+      render();
+    } else if (e.key === 'ArrowUp') {
+      state.picker.highlightIndex = (state.picker.highlightIndex - 1 + opts.length) % opts.length;
+      render();
+    } else if (e.key === 'Enter') {
+      const chosen = opts[state.picker.highlightIndex] || opts[0];
+      if (chosen) {
+        applyPickerSelection(chosen.dataset.picker, chosen.dataset.id);
+      }
     }
     return;
   }

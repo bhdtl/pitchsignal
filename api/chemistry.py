@@ -16,6 +16,61 @@ from _lib import (
 )
 
 
+def compute_pairwise_chemistry(candidate: dict, teammate: dict) -> dict:
+    """Deterministic compatibility score (0-100) between a candidate and a specific squad teammate."""
+    ct = candidate.get("traits") or {}
+    tt = teammate.get("traits") or {}
+
+    c_vol = clamp_score(ct.get("volatility"), 40)
+    t_vol = clamp_score(tt.get("volatility"), 40)
+    c_team = clamp_score(ct.get("teamOrientation"), 70)
+    t_team = clamp_score(tt.get("teamOrientation"), 70)
+    c_comp = clamp_score(ct.get("composure"), 70)
+    t_comp = clamp_score(tt.get("composure"), 70)
+    c_acc = clamp_score(ct.get("accountability"), 70)
+    t_acc = clamp_score(tt.get("accountability"), 70)
+    c_lead = clamp_score((candidate.get("leadership") or {}).get("score"), 70)
+    t_lead = clamp_score((teammate.get("leadership") or {}).get("score"), 70)
+
+    score = 78.0
+    # Shared team orientation creates strong baseline trust
+    score += ((c_team + t_team) / 2 - 68) * 0.28
+    # Both hot-headed = conflict amplification
+    if c_vol >= 60 and t_vol >= 60:
+        score -= 18.0
+    # One calm stabilizer + one fiery type = complementary balance (unless ego is very high)
+    elif abs(c_vol - t_vol) >= 35 and min(c_comp, t_comp) >= 45 and max(c_comp, t_comp) >= 75:
+        score += 4.0
+    # Both calm & accountable = very high harmony
+    elif c_vol <= 35 and t_vol <= 35 and c_acc >= 75 and t_acc >= 75:
+        score += 10.0
+
+    # Alpha ego collision when both lead high but one lacks team orientation
+    if c_lead >= 80 and t_lead >= 80 and min(c_team, t_team) < 62:
+        score -= 10.0
+    # Complementary leadership gap fill
+    elif abs(c_lead - t_lead) >= 15 and min(c_team, t_team) >= 70:
+        score += 5.0
+
+    final_score = clamp_score(score, 74)
+    if final_score >= 82:
+        status = "harmony"
+    elif final_score >= 68:
+        status = "complementary"
+    elif final_score >= 54:
+        status = "tension"
+    else:
+        status = "friction"
+
+    return {
+        "teammateId": teammate.get("id"),
+        "teammateName": teammate.get("name"),
+        "teammatePosition": teammate.get("position"),
+        "score": final_score,
+        "status": status,
+    }
+
+
 def compute_chemistry_scores(candidate: dict, coach: dict | None, squad: list[dict], media_pressure: str, target_role: str) -> dict:
     """Deterministic, reproducible Chemistry Engine scoring (0-100) across Coach, Squad, and Club Environment."""
     t = candidate.get("traits") or {}
@@ -28,9 +83,12 @@ def compute_chemistry_scores(candidate: dict, coach: dict | None, squad: list[di
     age = int(candidate.get("age") or 24)
     loss_comp = clamp_score(((candidate.get("contextEmotionality") or {}).get("loss") or {}).get("composure"), comp)
 
-    lead_score = clamp_score((candidate.get("leadership") or {}).get("score"), round(acc * 0.28 + courage * 0.24 + team * 0.22 + comp * 0.16 + media * 0.10))
+    lead_score = clamp_score(
+        (candidate.get("leadership") or {}).get("score"),
+        round(acc * 0.28 + courage * 0.24 + team * 0.22 + comp * 0.16 + media * 0.10),
+    )
 
-    # 1. Coach Compatibility (0-100)
+    # 1. Coach Compatibility
     if coach and coach.get("dimensions"):
         d = coach["dimensions"]
         c_prot = clamp_score(d.get("playerProtection"), 70)
@@ -41,31 +99,22 @@ def compute_chemistry_scores(candidate: dict, coach: dict | None, squad: list[di
         c_dev = clamp_score(d.get("developmentFocus"), 72)
 
         coach_fit = 78.0
-        # High-volatility player + low protection / high intensity coach = friction
         if vol >= 62 and c_prot < 62:
             coach_fit -= (vol - 55) * 0.45
         if vol >= 62 and c_int >= 72:
             coach_fit -= 10.0
         if vol >= 60 and c_prot >= 75 and c_comp >= 72:
-            coach_fit += 6.0  # Stabilizing protective coach
-
-        # High tactical structure coach rewards high team orientation & accountability
+            coach_fit += 6.0
         if c_str >= 75:
             coach_fit += (team - 68) * 0.25 + (acc - 68) * 0.20
-
-        # Direct demanding coach rewards accountability & courage; clashes with low accountability
         if c_dir >= 72:
             coach_fit += (acc - 65) * 0.22 + (courage - 65) * 0.12
             if acc < 58:
                 coach_fit -= 9.0
-
-        # Crisis alignment (both cool vs both hot under pressure)
         if loss_comp >= 70 and c_comp >= 70:
             coach_fit += 5.0
         elif loss_comp < 48 and c_comp < 58:
             coach_fit -= 11.0
-
-        # Young player development boost
         if age <= 23 and c_dev >= 75:
             coach_fit += 6.0
 
@@ -73,31 +122,20 @@ def compute_chemistry_scores(candidate: dict, coach: dict | None, squad: list[di
     else:
         coach_fit = clamp_score(round(acc * 0.35 + team * 0.35 + comp * 0.30), 72)
 
-    # 2. Squad / Dressing-Room Balance (0-100)
+    # 2. Squad / Dressing-Room Balance + Pairwise Matrix
+    pairwise = [compute_pairwise_chemistry(candidate, sp) for sp in squad]
     if squad:
-        avg_lead = sum(
-            clamp_score((p.get("leadership") or {}).get("score"), 68) for p in squad
-        ) / len(squad)
+        avg_lead = sum(clamp_score((p.get("leadership") or {}).get("score"), 68) for p in squad) / len(squad)
         avg_vol = sum(clamp_score((p.get("traits") or {}).get("volatility"), 40) for p in squad) / len(squad)
-        avg_team = sum(clamp_score((p.get("traits") or {}).get("teamOrientation"), 70) for p in squad) / len(squad)
+        avg_pair = sum(pw["score"] for pw in pairwise) / len(pairwise)
 
-        squad_fit = 76.0
-        # Leadership gap fill
+        squad_fit = avg_pair
         if avg_lead < 73 and lead_score >= 76:
-            squad_fit += 10.0
-        elif avg_lead >= 82 and vol >= 68 and team < 65:
-            squad_fit -= 10.0  # Ego collision in alpha-heavy dressing room
-
-        # Volatility stacking vs calming stabilizer
+            squad_fit += 6.0
         if avg_vol >= 54 and vol >= 60:
-            squad_fit -= 14.0
+            squad_fit -= 8.0
         elif avg_vol >= 54 and comp >= 78 and vol <= 32:
-            squad_fit += 9.0
-
-        # Collective alignment
-        squad_fit += (team - 68) * 0.22
-        if avg_team >= 75 and team >= 75:
-            squad_fit += 4.0
+            squad_fit += 6.0
 
         squad_fit = clamp_score(squad_fit, 74)
         new_avg_lead = round((avg_lead * len(squad) + lead_score) / (len(squad) + 1))
@@ -109,7 +147,7 @@ def compute_chemistry_scores(candidate: dict, coach: dict | None, squad: list[di
         new_avg_vol = vol
         squad_fit = clamp_score(round(team * 0.45 + acc * 0.30 + (100 - vol) * 0.25), 74)
 
-    # 3. Club Environment & Target Role Fit (0-100)
+    # 3. Club Environment & Target Role Fit
     if media_pressure == "extreme":
         env_base = media * 0.42 + loss_comp * 0.30 + (100 - vol) * 0.28
     elif media_pressure == "calm":
@@ -121,11 +159,10 @@ def compute_chemistry_scores(candidate: dict, coach: dict | None, squad: list[di
         role_fit = lead_score * 0.65 + courage * 0.35
     elif target_role == "stabilizer":
         role_fit = comp * 0.45 + (100 - vol) * 0.30 + team * 0.25
-    else:  # spark
+    else:
         role_fit = courage * 0.50 + acc * 0.25 + clamp_score(100 - abs(vol - 55), 65) * 0.25
 
     env_fit = clamp_score(round(env_base * 0.62 + role_fit * 0.38), 72)
-
     overall = clamp_score(round(coach_fit * 0.40 + squad_fit * 0.32 + env_fit * 0.28), 72)
     tier = "strong" if overall >= 82 else "viable" if overall >= 68 else "conditional" if overall >= 52 else "risk"
 
@@ -136,6 +173,7 @@ def compute_chemistry_scores(candidate: dict, coach: dict | None, squad: list[di
         "environmentFit": env_fit,
         "roleFit": clamp_score(role_fit, 72),
         "tier": tier,
+        "pairwise": pairwise,
         "squadImpact": {
             "beforeLeadership": round(avg_lead) if avg_lead is not None else None,
             "afterLeadership": new_avg_lead,
@@ -145,36 +183,50 @@ def compute_chemistry_scores(candidate: dict, coach: dict | None, squad: list[di
     }
 
 
-CHEMISTRY_SYSTEM_PROMPT = """You are PitchSignal, a senior football sporting-director advisor specializing in transfer chemistry, head-coach compatibility, and dressing-room balance.
-You receive real behavioral dossiers for a Transfer Candidate, an optional Head Coach, an optional Core Squad Axis (existing teammates), Club Media Pressure, Target Role, and pre-calculated quantitative Fit Scores.
+CHEMISTRY_SYSTEM_PROMPT = """You are PitchSignal, an elite football sporting-director advisor specializing in transfer chemistry, head-coach compatibility, and dressing-room balance.
+You receive real behavioral dossiers for a Transfer Candidate, Target Club, an optional Head Coach, an optional Core Squad Axis (existing teammates), Club Media Pressure, Target Role, and pre-calculated Fit Scores.
 
 STRICT RULES:
-1. SPECIFIC & GROUNDED: Reference the ACTUAL candidate, coach, squad teammates, traits, and real interview themes provided. Never write generic boilerplate!
-2. HUMAN EXECUTIVE VOICE: Write short, direct, crisp sentences like a Bundesliga sporting director. NEVER use semicolons (;) or em-dashes (—) anywhere. Always end clauses cleanly with periods (.).
-3. TRANSFER INTERVIEW GUIDE: Generate 5 sharp, realistic, face-to-face questions the sporting director should ask the candidate in a personal transfer meeting. Each question must probe a specific tension, ambiguity, or coach-fit aspect from the data, with concrete Green-Flag and Red-Flag listening cues.
+1. DECISIVE & SPECIFIC: Give a crystal-clear, unvarnished sporting-director assessment. Explicitly name the candidate, the coach, the target club, and the squad teammates. Never write generic HR platitudes!
+2. HUMAN EXECUTIVE VOICE: Write short, sharp, direct sentences like a senior Bundesliga or Premier League sporting director. NEVER use semicolons (;) or em-dashes (—) anywhere. Always use clean periods (.).
+3. DEEP STRUCTURE:
+   - `verdict`: Clear overall transfer fit recommendation (Does this player fit this club, coach, and squad? Yes / Conditional / High Risk and why).
+   - `coachAnalysis`: Deep breakdown of HOW the candidate's personality & crisis behavior interact with this specific head coach's leadership style, player protection, and tactical rigor.
+   - `squadAnalysis`: Deep breakdown of HOW the candidate's character changes the dressing room alongside the selected teammates (leadership gaps filled, harmony vs ego/volatility clash).
+   - `stressTests`: 3 realistic football season stress tests (1. Bench / Substitution reaction, 2. Losing streak & media pressure, 3. Dressing-room hierarchy) with honest rating ("stable" | "watch" | "critical").
 4. BILINGUAL OUTPUT: Provide all narrative fields in BOTH English ("en") and German ("de").
 5. VALID JSON ONLY matching this exact schema:
 
 {
   "verdict": {
-    "en": "3-4 direct sentences summarizing overall transfer fit with this coach, squad, and club environment.",
-    "de": "3-4 klare Sätze zum Gesamt-Fit mit diesem Trainer, der Kabine und dem Vereinsumfeld."
+    "en": "3-4 direct executive sentences stating clearly whether and why this player fits the club, coach, and squad.",
+    "de": "3-4 klare Sätze, ob und warum dieser Spieler zu Verein, Trainer und Kader passt."
+  },
+  "coachAnalysis": {
+    "en": "3-4 concrete sentences evaluating Candidate x Coach chemistry (communication style, public protection, tactical demands, crisis behavior).",
+    "de": "3-4 konkrete Sätze zur Chemie zwischen Kandidat und Trainer (Führungsstil, Spielerschutz, taktischer Anspruch, Krisenverhalten)."
+  },
+  "squadAnalysis": {
+    "en": "3-4 concrete sentences evaluating Candidate x Squad chemistry (how the player complements or clashes with the selected dressing-room core).",
+    "de": "3-4 konkrete Sätze zur Kader-Chemie (wie der Spieler die bestehende Kabinen-Achse ergänzt oder wo Reibung entsteht)."
   },
   "synergies": {
-    "en": ["3 specific behavioral synergies between candidate, coach, and squad"],
-    "de": ["3 konkrete Verhaltens-Synergien zwischen Kandidat, Trainer und Kader"]
+    "en": ["3 concrete behavioral synergies"],
+    "de": ["3 konkrete Verhaltens-Synergien"]
   },
-  "frictionScenarios": {
-    "en": ["2-3 realistic conflict scenarios during a tough season spell, plus how to manage them"],
-    "de": ["2-3 realistische Konfliktszenarien in schwierigen Saisonphasen inkl. Gegenmaßnahme"]
+  "frictionRisks": {
+    "en": ["2-3 concrete conflict or risk factors"],
+    "de": ["2-3 konkrete Reibungs- oder Risikofaktoren"]
   },
-  "interviewGuide": [
+  "stressTests": [
     {
-      "topic": { "en": "2-3 WORD UPPERCASE TOPIC", "de": "2-3 WORT THEMA" },
-      "question": { "en": "Exact direct question to ask the player", "de": "Konkrete Frage für das persönliche Gespräch" },
-      "basis": { "en": "Why ask this based on the player/coach data", "de": "Anlass aus den Spieler- und Trainerdaten" },
-      "greenSignal": { "en": "What a strong answer sounds like", "de": "Woran man eine starke Antwort erkennt" },
-      "redSignal": { "en": "What a warning-flag answer sounds like", "de": "Woran man ein Warnsignal erkennt" }
+      "scenarioKey": "bench" | "slump" | "hierarchy",
+      "title": { "en": "Short scenario title", "de": "Kurzer Szenario-Titel" },
+      "rating": "stable" | "watch" | "critical",
+      "analysis": {
+        "en": "2-3 direct sentences on how this exact player and coach/squad react in this situation.",
+        "de": "2-3 direkte Sätze, wie genau dieser Spieler mit diesem Trainer/Kader in dieser Lage reagiert."
+      }
     }
   ]
 }"""
@@ -184,6 +236,7 @@ class handler(BaseHTTPRequestHandler):
     def do_POST(self):
         body = read_json_body(self)
         candidate_id = str(body.get("candidateId") or "").strip()
+        club_name = str(body.get("clubName") or "").strip()
         coach_id = str(body.get("coachId") or "").strip()
         squad_ids = [str(x).strip() for x in (body.get("squadIds") or []) if x and str(x).strip() != candidate_id][:5]
         media_pressure = str(body.get("mediaPressure") or "moderate").strip().lower()
@@ -222,8 +275,8 @@ class handler(BaseHTTPRequestHandler):
 
         scores = compute_chemistry_scores(candidate, coach, squad, media_pressure, target_role)
 
-        # Build compact grounded context for OpenRouter
         context_payload = {
+            "targetClub": club_name or (coach.get("club") if coach else "Custom Club Simulation"),
             "clubSettings": {
                 "mediaPressure": media_pressure,
                 "targetRole": target_role,
@@ -242,8 +295,8 @@ class handler(BaseHTTPRequestHandler):
                 "executiveSummary": (candidate.get("executiveSummary") or {}).get("en"),
                 "redFlags": (candidate.get("redFlags") or {}).get("en"),
                 "sampleQuotes": [
-                    {"outlet": e.get("outlet"), "context": e.get("context"), "quote": (e.get("quoteOriginal") or "")[:240]}
-                    for e in (candidate.get("evidence") or [])[:5]
+                    {"outlet": e.get("outlet"), "context": e.get("context"), "quote": (e.get("quoteOriginal") or "")[:220]}
+                    for e in (candidate.get("evidence") or [])[:4]
                 ],
             },
             "headCoach": (
@@ -256,8 +309,8 @@ class handler(BaseHTTPRequestHandler):
                     "idealPlayerProfile": (coach.get("idealPlayerProfile") or {}).get("en"),
                     "frictionTriggers": (coach.get("frictionTriggers") or {}).get("en"),
                     "sampleQuotes": [
-                        {"outlet": e.get("outlet"), "context": e.get("context"), "quote": (e.get("quoteOriginal") or "")[:220]}
-                        for e in (coach.get("evidence") or [])[:4]
+                        {"outlet": e.get("outlet"), "context": e.get("context"), "quote": (e.get("quoteOriginal") or "")[:200]}
+                        for e in (coach.get("evidence") or [])[:3]
                     ],
                 }
                 if coach
@@ -284,26 +337,30 @@ class handler(BaseHTTPRequestHandler):
         )
 
         if err or not isinstance(raw, dict):
-            send_json(self, 502, {"error": err or "Chemistry brief generation failed.", "scores": scores})
+            send_json(self, 502, {"error": err or "Chemistry analysis failed.", "scores": scores})
             return
 
         verdict = raw.get("verdict") or {"en": "", "de": ""}
+        coach_an = raw.get("coachAnalysis") or {"en": "", "de": ""}
+        squad_an = raw.get("squadAnalysis") or {"en": "", "de": ""}
         syn = raw.get("synergies") or {"en": [], "de": []}
-        fric = raw.get("frictionScenarios") or {"en": [], "de": []}
+        fric = raw.get("frictionRisks") or {"en": [], "de": []}
 
-        guide = []
-        for item in (raw.get("interviewGuide") or [])[:5]:
-            top = item.get("topic") or {"en": "FIT CHECK", "de": "FIT-CHECK"}
-            q = item.get("question") or {"en": "", "de": ""}
-            b = item.get("basis") or {"en": "", "de": ""}
-            g = item.get("greenSignal") or {"en": "", "de": ""}
-            r = item.get("redSignal") or {"en": "", "de": ""}
-            guide.append({
-                "topic": {"en": str(top.get("en", "FIT CHECK")).upper(), "de": str(top.get("de", "FIT-CHECK")).upper()},
-                "question": {"en": _clean_scout_prose(q.get("en", "")), "de": _clean_scout_prose(q.get("de", ""))},
-                "basis": {"en": _clean_scout_prose(b.get("en", "")), "de": _clean_scout_prose(b.get("de", ""))},
-                "greenSignal": {"en": _clean_scout_prose(g.get("en", "")), "de": _clean_scout_prose(g.get("de", ""))},
-                "redSignal": {"en": _clean_scout_prose(r.get("en", "")), "de": _clean_scout_prose(r.get("de", ""))},
+        tests = []
+        for item in (raw.get("stressTests") or [])[:3]:
+            title = item.get("title") or {"en": "Scenario", "de": "Szenario"}
+            an = item.get("analysis") or {"en": "", "de": ""}
+            rating = str(item.get("rating") or "watch").lower()
+            if rating not in ("stable", "watch", "critical"):
+                rating = "watch"
+            tests.append({
+                "scenarioKey": str(item.get("scenarioKey") or "scenario"),
+                "title": {"en": str(title.get("en", "Scenario")), "de": str(title.get("de", "Szenario"))},
+                "rating": rating,
+                "analysis": {
+                    "en": _clean_scout_prose(an.get("en", "")),
+                    "de": _clean_scout_prose(an.get("de", "")),
+                },
             })
 
         send_json(
@@ -314,6 +371,7 @@ class handler(BaseHTTPRequestHandler):
                 "scores": scores,
                 "brief": {
                     "candidateId": candidate_id,
+                    "clubName": club_name,
                     "coachId": coach_id or None,
                     "squadIds": squad_ids,
                     "mediaPressure": media_pressure,
@@ -322,15 +380,23 @@ class handler(BaseHTTPRequestHandler):
                         "en": _clean_scout_prose(verdict.get("en", "")),
                         "de": _clean_scout_prose(verdict.get("de", "")),
                     },
+                    "coachAnalysis": {
+                        "en": _clean_scout_prose(coach_an.get("en", "")),
+                        "de": _clean_scout_prose(coach_an.get("de", "")),
+                    },
+                    "squadAnalysis": {
+                        "en": _clean_scout_prose(squad_an.get("en", "")),
+                        "de": _clean_scout_prose(squad_an.get("de", "")),
+                    },
                     "synergies": {
                         "en": [_clean_scout_prose(x) for x in (syn.get("en") or [])],
                         "de": [_clean_scout_prose(x) for x in (syn.get("de") or [])],
                     },
-                    "frictionScenarios": {
+                    "frictionRisks": {
                         "en": [_clean_scout_prose(x) for x in (fric.get("en") or [])],
                         "de": [_clean_scout_prose(x) for x in (fric.get("de") or [])],
                     },
-                    "interviewGuide": guide,
+                    "stressTests": tests,
                 },
             },
         )
