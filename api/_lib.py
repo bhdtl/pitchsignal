@@ -16,23 +16,34 @@ FALLBACK_OPENROUTER_MODELS = [
 FRESHNESS_STALE_DAYS = 14
 
 
+def _clean_env_val(raw: str | None) -> str:
+    val = (raw or "").strip()
+    # Strip accidental surrounding quotes ("..." or '...') pasted into Vercel dashboard
+    while len(val) >= 2 and ((val[0] == '"' and val[-1] == '"') or (val[0] == "'" and val[-1] == "'")):
+        val = val[1:-1].strip()
+    return val
+
+
 def get_env_any(*candidate_names: str) -> str:
-    """Case- and whitespace-tolerant env lookup across common aliases."""
-    # Exact match first
+    """Case-, quote-, and whitespace-tolerant env lookup across common aliases."""
     for name in candidate_names:
-        val = (os.environ.get(name) or "").strip()
+        val = _clean_env_val(os.environ.get(name))
         if val:
             return val
-    # Normalized fallback (handles accidental spaces or mixed case in env var names)
     norm_targets = {c.strip().upper() for c in candidate_names}
     for k, v in os.environ.items():
-        if k.strip().upper() in norm_targets and (v or "").strip():
-            return v.strip()
+        if k.strip().upper() in norm_targets:
+            val = _clean_env_val(v)
+            if val:
+                return val
     return ""
 
 
 def get_openrouter_key() -> str:
-    return get_env_any("OPENROUTER_API_KEY", "OPENROUTER_KEY", "OPEN_ROUTER_API_KEY")
+    val = get_env_any("OPENROUTER_API_KEY", "OPENROUTER_KEY", "OPEN_ROUTER_API_KEY")
+    if val.lower().startswith("bearer "):
+        val = val[7:].strip()
+    return _clean_env_val(val)
 
 
 def get_tavily_key() -> str:
@@ -45,7 +56,7 @@ def get_supabase_url() -> str:
 
 
 def get_supabase_key() -> str:
-    return get_env_any(
+    val = get_env_any(
         "SUPABASE_SERVICE_ROLE_KEY",
         "SUPABASE_SECRET_KEY",
         "SUPABASE_SERVICE_KEY",
@@ -53,6 +64,9 @@ def get_supabase_key() -> str:
         "SUPABASE_ANON_KEY",
         "NEXT_PUBLIC_SUPABASE_ANON_KEY",
     )
+    if val.lower().startswith("bearer "):
+        val = val[7:].strip()
+    return _clean_env_val(val)
 
 EXCLUDED_PRESS_DOMAINS = [
     "youtube.com",
