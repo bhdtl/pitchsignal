@@ -1206,8 +1206,14 @@ export function renderDossier(state) {
                   };
                   const ctxLabel = (ctxLabelMap[lang] || ctxLabelMap.en)[ev.context] || ev.context.toUpperCase();
                   const tsLabel = lang === 'de' && ev.timestamp === 'ARTICLE' ? 'ARTIKEL' : ev.timestamp;
-                  const mainQuote = lang === 'en' ? ev.quoteTranslated || ev.quoteOriginal : ev.quoteOriginal;
-                  const altQuote = lang === 'en' && ev.quoteTranslated ? ev.quoteOriginal : null;
+                  const mainQuote =
+                    lang === 'de'
+                      ? ev.quoteTranslatedDe || ev.quoteOriginal
+                      : ev.quoteTranslated || ev.quoteOriginal;
+                  const altQuote =
+                    mainQuote && ev.quoteOriginal && mainQuote.trim() !== ev.quoteOriginal.trim()
+                      ? ev.quoteOriginal
+                      : null;
                   return `
                 <article class="evidence-card">
                   <div class="evidence-head">
@@ -2100,8 +2106,14 @@ export function renderCoachDossier(state) {
                   };
                   const ctxLabel = (ctxLabelMap[lang] || ctxLabelMap.en)[ev.context] || ev.context.toUpperCase();
                   const tsLabel = lang === 'de' && ev.timestamp === 'ARTICLE' ? 'ARTIKEL' : ev.timestamp;
-                  const mainQuote = lang === 'en' ? ev.quoteTranslated || ev.quoteOriginal : ev.quoteOriginal;
-                  const altQuote = lang === 'en' && ev.quoteTranslated ? ev.quoteOriginal : null;
+                  const mainQuote =
+                    lang === 'de'
+                      ? ev.quoteTranslatedDe || ev.quoteOriginal
+                      : ev.quoteTranslated || ev.quoteOriginal;
+                  const altQuote =
+                    mainQuote && ev.quoteOriginal && mainQuote.trim() !== ev.quoteOriginal.trim()
+                      ? ev.quoteOriginal
+                      : null;
                   return `
                 <article class="evidence-card">
                   <div class="evidence-head">

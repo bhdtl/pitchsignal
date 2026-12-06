@@ -45,16 +45,21 @@ class handler(BaseHTTPRequestHandler):
                     exclude_urls.add(r["url"])
 
         existing_total = len(existing.get("sourceRegistry") or []) if existing else len(exclude_urls)
-        is_shorthand_name = len(player_name.split()) < 2
+        existing_ev = existing.get("evidence") or [] if existing else []
+        missing_de_quotes = any(
+            ev.get("quoteTranslated") and not ev.get("quoteTranslatedDe")
+            for ev in existing_ev
+        )
+        is_non_standard_name = len(player_name.split()) < 2 or len(player_name.split()) >= 3
 
-        # Live Bio & Current-Season verification on sync (catches transfers, promotions, and shorthand names)
+        # Live Bio & Current-Season verification on sync (catches transfers, promotions, and clean names)
         bio_context = fetch_live_entity_bio(player_name, role="player")
         search_name = bio_context.get("resolvedName") or player_name
 
         # Smart Sync:
-        # - If profile has thin coverage (<10 sources) or shorthand name, run full 5-lane deep expansion
+        # - Upgrade fully if coverage is thin, name needs cleanup, or DE translations are missing
         # - Otherwise run fast 30-day incremental delta check
-        is_deep_upgrade = existing_total < 10 or is_shorthand_name
+        is_deep_upgrade = existing_total < 10 or is_non_standard_name or missing_de_quotes
         new_sources = discover_player_sources(
             search_name,
             days=None if is_deep_upgrade else 30,

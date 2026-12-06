@@ -1078,7 +1078,7 @@ def _extract_canonical_name_from_bio(raw_query: str, results: list[dict]) -> str
         head_tokens = [tok.lower() for tok in re.findall(r"[A-Za-zÀ-ÖØ-öø-ÿ'-]{2,}", head)]
         if q_tokens and not all(any(qt == ht or ht.endswith(qt) for ht in head_tokens) for qt in q_tokens):
             continue
-        sc = (10 if is_bio_domain else 3) + (4 if "wikipedia.org" in url or "transfermarkt." in url else 0) + len(words)
+        sc = (10 if is_bio_domain else 3) + (4 if "wikipedia.org" in url or "transfermarkt." in url else 0) + (2 if len(words) == 2 else 1 if len(words) == 3 else 0)
         if sc > best_score:
             best_score = sc
             best = head
@@ -1189,27 +1189,52 @@ def _pick_canonical_name(llm_full_name: str | None, resolved_name: str, fallback
     return chosen
 
 
+def _clean_outlet_name(name: str | None) -> str:
+    """Removes flag/symbol emojis, '(verified)', and clutter from YouTube channel or outlet names."""
+    s = str(name or "").strip()
+    s = "".join(ch for ch in s if ord(ch) < 0x1F000 and ch not in "✓✔☑✅★☆")
+    s = re.sub(r"\(\s*verified\s*\)", "", s, flags=re.IGNORECASE)
+    s = re.sub(r"\s*[-–|·]\s*official\s*$", "", s, flags=re.IGNORECASE)
+    s = re.sub(r"\s{2,}", " ", s).strip(" -|·")
+    return (s or "Media")[:60]
+
+
+def _clean_transcript_quote(text: str | None) -> str:
+    """Gently smooths obvious YouTube auto-caption stutters without altering the speaker's meaning."""
+    s = str(text or "").strip()
+    if not s:
+        return ""
+    # Collapse consecutive identical words/contractions ("c'est c'est", "les les", "the the")
+    s = re.sub(r"\b([A-Za-zÀ-ÖØ-öø-ÿ']{2,})(\s+\1\b)+", r"\1", s, flags=re.IGNORECASE)
+    s = re.sub(r"\s{2,}", " ", s).strip()
+    return s
+
+
 # ==================== OPENROUTER BEHAVIORAL SYNTHESIS ====================
 
-SYSTEM_PROMPT = """You are PitchSignal, an elite football (soccer) behavioral intelligence analyst advising sporting directors and chief scouts.
+SYSTEM_PROMPT = """You are PitchSignal, an elite football (soccer) behavioral & character intelligence analyst advising sporting directors and chief scouts.
 You are given a deep multi-source corpus (10-18 verified public interviews, YouTube press conferences, post-match clips, and direct press Q&As) plus live current-season bio verification sources.
 
-STRICT INTEGRITY RULES:
-1. ZERO FABRICATION: Every quote in `evidence`, every event in `incidents`, and every `url` MUST come verbatim from the provided `VERIFIED INTERVIEW & PRESS SOURCES` (do NOT put bio/Wikipedia/Transfermarkt links into `evidence`). NEVER invent URLs, never invent quotes, never use search URLs.
-2. DEEP EVIDENCE COVERAGE: Extract **8 to 12** of the strongest, most revealing verbatim quotes spanning DIFFERENT sources (prioritize recent post-match interviews, YouTube PKs with `[MM:SS]` timestamps, official club Q&As, and defeat/pressure reactions). Avoid repeating the same quote twice.
-3. REAL TIMESTAMPS: When a YouTube transcript contains `[5:44]` near the quote, output `"timestamp": "05:44"`.
-4. NO FAKE INCIDENTS: Only add entries to `incidents` if a real controversy, disciplinary event, public clash, or criticism storm is explicitly documented in the provided sources. Otherwise return `"incidents": []`.
-5. CANONICAL FULL NAME & LIVE CURRENT-SEASON BIO (CRITICAL):
-   - Always output `"fullName"` as the player's official full first and last name with proper capitalization (e.g. `"Florian Wirtz"`, `"Jamal Musiala"`, even if the input was only `"wirtz"` or `"musiala"`).
+STRICT INTEGRITY & SUBSTANCE RULES:
+1. ZERO FABRICATION: Every quote in `evidence`, every event in `incidents`, and every `url` MUST come from the provided `VERIFIED INTERVIEW & PRESS SOURCES` (do NOT put bio/Wikipedia/Transfermarkt links into `evidence`). NEVER invent URLs or quotes.
+2. STRICTLY CHARACTER & BEHAVIORAL FOCUS (ZERO ON-PITCH TACTICS): PitchSignal is a behavioral scouting engine, NOT a tactical stats sheet. `executiveSummary`, `greenFlags`, and `redFlags` MUST focus 100% on character, mindset, communication style, crisis composure, leadership, accountability, ego/humility, work ethic, and media discipline. NEVER list on-pitch playing-style traits or tactical flaws (e.g. NEVER write about dribbling frequency, losing the ball when double-teamed, pressing passivity, crossing, or defensive positioning).
+   - For `redFlags`: Only list real behavioral, psychological, leadership, or media watchpoints backed by the sources (e.g. elevated reactivity under critical questioning, bluntness, lower collective language, or honestly note limited proof under extreme media pressure).
+3. BROAD EVIDENCE COVERAGE & CLEAN QUOTES: Extract **8 to 12** of the strongest, most revealing quotes spanning as many DIFFERENT sources as possible (aim for 1 strongest quote per source URL, max 2). If a YouTube auto-caption has obvious stutters or ASR typos (e.g. "c'est c'est" or "le drip" for "le dribble"), gently clean the transcription for readability without changing meaning. Strip emojis or "(verified)" from `outlet`.
+4. REAL TIMESTAMPS: When a YouTube transcript contains `[5:44]` near the quote, output `"timestamp": "05:44"`.
+5. NO FAKE INCIDENTS: Only add entries to `incidents` if a real controversy, disciplinary event, public clash, or criticism storm is explicitly documented in the provided sources. Otherwise return `"incidents": []`.
+6. COMMONLY KNOWN FULL NAME & LIVE CURRENT-SEASON BIO (CRITICAL):
+   - Always output `"fullName"` as the player's **commonly known professional football full name** (2-3 words with proper capitalization, e.g. `"Yann Gboho"`, `"Rodrigo Riquelme"`, `"Florian Wirtz"` — NEVER obscure 4-word legal birth-certificate names like `"Yann-Alexandre Gboho Gnantin"` or `"Rodrigo Riquelme Reche"`).
    - Check `TODAY_DATE`, `CURRENT_SEASON`, and `LIVE_BIO_VERIFICATION_SOURCES` to determine the player's ACTUAL current club, the ACTUAL league that club plays in RIGHT NOW during `CURRENT_SEASON` (accounting for recent promotions, relegations, and transfers), current age as of `TODAY_DATE`, position, and nationality. NEVER rely on stale 2024/2025 training memory when live sources show a transfer or promotion.
-6. ANCHORED TELEMETRY: Use the provided deterministic `CORPUS_TELEMETRY` (`observedWeRatio`) as an anchor when calibrating `lexicon.weRatio`.
-7. BILINGUAL OUTPUT: Provide all narrative fields in BOTH English ("en") and German ("de"). Keep `quoteOriginal` verbatim in its original language, and provide `quoteTranslated` in English whenever `quoteOriginal` is non-English.
-8. HUMAN SCOUTING VOICE: Write like an experienced football scout in short, direct, natural sentences. NEVER use semicolons (;) or em-dashes (—) in `executiveSummary`, `greenFlags`, `redFlags`, `incidents`, or `signalNote`. Always end clauses cleanly with periods (.).
-9. VALID JSON ONLY: Return strictly one valid JSON object matching the schema below.
+7. ANCHORED TELEMETRY: Use the provided deterministic `CORPUS_TELEMETRY` (`observedWeRatio`) as an anchor when calibrating `lexicon.weRatio`.
+8. FULL BILINGUAL OUTPUT (INCLUDING QUOTES IN BOTH EN & DE):
+   - Provide all narrative fields in BOTH English ("en") and German ("de").
+   - For every quote: keep `quoteOriginal` in its original language, provide `quoteTranslated` in natural English (or `null` if original is already English), AND provide `quoteTranslatedDe` in natural German (or `null` if original is already German).
+9. HUMAN SCOUTING VOICE: Write like an experienced football sporting director in short, direct, natural sentences. NEVER use semicolons (;) or em-dashes (—) anywhere. Always end clauses cleanly with periods (.).
+10. VALID JSON ONLY: Return strictly one valid JSON object matching the schema below.
 
 REQUIRED JSON SCHEMA:
 {
-  "fullName": "Official full first and last name with proper capitalization e.g. Florian Wirtz",
+  "fullName": "Commonly known professional full name (2-3 words) e.g. Yann Gboho, Florian Wirtz",
   "club": "Current club as of TODAY_DATE",
   "league": "Actual league that club plays in during CURRENT_SEASON (verify recent promotions/relegations)",
   "position": "Short code e.g. ST, CB, CM, CDM, CAM, RW, LW, GK",
@@ -1230,8 +1255,8 @@ REQUIRED JSON SCHEMA:
     "accountabilityIndex": 0-100,
     "directnessIndex": 0-100,
     "markers": {
-      "en": ["4-5 real recurring phrases or themes actually used by the player"],
-      "de": ["4-5 echte wiederkehrende Phrasen oder Themen des Spielers"]
+      "en": ["4-5 real recurring phrases or mindset themes actually used by the player"],
+      "de": ["4-5 echte wiederkehrende Phrasen oder Mentalitätsthemen des Spielers"]
     }
   },
   "contextEmotionality": {
@@ -1239,22 +1264,23 @@ REQUIRED JSON SCHEMA:
     "loss": { "composure": 0-100, "intensity": 0-100 },
     "pressure": { "composure": 0-100, "intensity": 0-100 }
   },
-  "executiveSummary": { "en": "3-4 crisp, specific sentences referencing real career context, evolution & speech patterns", "de": "3-4 präzise Sätze mit echtem Kontext, Entwicklung & Sprachstil" },
-  "greenFlags": { "en": ["3 concrete evidence-backed strengths"], "de": ["3 konkrete belegte Stärken"] },
-  "redFlags": { "en": ["1-3 honest watchpoints or risks"], "de": ["1-3 ehrliche Risikofaktoren oder Beobachtungspunkte"] },
+  "executiveSummary": { "en": "3-4 crisp sentences strictly on character, mental maturity, leadership, crisis behavior & communication style (zero tactical fluff)", "de": "3-4 präzise Sätze strikt zu Charakter, mentaler Reife, Führung, Krisenverhalten & Kommunikationsstil (ohne Taktik-Floskeln)" },
+  "greenFlags": { "en": ["3 concrete evidence-backed behavioral & character strengths"], "de": ["3 konkrete belegte Charakter- und Verhaltensstärken"] },
+  "redFlags": { "en": ["1-3 honest behavioral, leadership, or media watchpoints (zero tactical flaws)"], "de": ["1-3 ehrliche Charakter-, Führungs- oder Medien-Risikofaktoren (keine Taktik-Schwächen)"] },
   "incidents": [],
   "evidence": [
     {
       "sourceType": "youtube" | "press" | "pk",
-      "outlet": "Exact channel or publication name",
+      "outlet": "Clean channel or publication name (no emojis or '(verified)')",
       "title": "Exact interview/video title",
       "timestamp": "MM:SS from transcript if available, else VIDEO or ARTICLE",
       "date": "Exact original interview/upload YYYY-MM-DD from published_date or source text; use '' if unknown — NEVER use today's date",
       "context": "win" | "loss" | "pressure",
       "traits": ["1-3 keys from: courage, volatility, composure, teamOrientation, accountability, mediaDiscipline"],
-      "quoteOriginal": "Real verbatim quote spoken/written by the player from the provided source",
-      "quoteTranslated": "English translation if quoteOriginal is non-English, else null",
-      "signalNote": { "en": "1 concise analytical takeaway", "de": "1 prägnantes Analyse-Fazit" },
+      "quoteOriginal": "Clean verbatim quote in original language",
+      "quoteTranslated": "Natural English translation if quoteOriginal is non-English, else null",
+      "quoteTranslatedDe": "Natural German translation if quoteOriginal is non-German, else null",
+      "signalNote": { "en": "1 concise behavioral takeaway", "de": "1 prägnantes Verhaltens-Fazit" },
       "url": "EXACT url copied from provided sources"
     }
   ]
@@ -1439,12 +1465,15 @@ def synthesize_dossier(
         "pressure": norm_ctx("pressure", max(28, traits["composure"] - 6), min(92, traits["volatility"] + 8)),
     }
 
-    # Strictly enforce ONLY real verified URLs from discovered_sources
+    # Strictly enforce ONLY real verified URLs from discovered_sources (max 2 quotes per source URL)
     evidence = []
+    per_source_count: dict[str, int] = {}
     valid_trait_keys = set(traits.keys())
     for ev in raw.get("evidence") or []:
         url = (ev.get("url") or "").strip()
         if url not in valid_sources_by_url:
+            continue
+        if per_source_count.get(url, 0) >= 2:
             continue
         matched_src = valid_sources_by_url[url]
         st = matched_src["source_type"]
@@ -1465,13 +1494,16 @@ def synthesize_dossier(
             date_str = ""
         within_12m = _is_within_12m(date_str) if date_str else matched_src["within_12m"]
         sn = ev.get("signalNote") or {}
-        quote_orig = str(ev.get("quoteOriginal") or "").strip()
+        quote_orig = _clean_transcript_quote(ev.get("quoteOriginal"))
         if not quote_orig:
             continue
+        quote_en = _clean_transcript_quote(ev.get("quoteTranslated")) or None
+        quote_de = _clean_transcript_quote(ev.get("quoteTranslatedDe")) or None
+        per_source_count[url] = per_source_count.get(url, 0) + 1
         evidence.append({
             "id": make_source_id(player_id, f"{url}::{ts}"),
             "sourceType": st,
-            "outlet": str(ev.get("outlet") or matched_src["outlet"])[:60],
+            "outlet": _clean_outlet_name(ev.get("outlet") or matched_src["outlet"]),
             "title": str(ev.get("title") or matched_src["title"])[:160],
             "timestamp": ts,
             "date": date_str,
@@ -1479,7 +1511,8 @@ def synthesize_dossier(
             "context": ctx,
             "traits": ev_traits[:3],
             "quoteOriginal": quote_orig,
-            "quoteTranslated": ev.get("quoteTranslated"),
+            "quoteTranslated": quote_en,
+            "quoteTranslatedDe": quote_de,
             "signalNote": {
                 "en": _clean_scout_prose(sn.get("en") or "Verified interview communication signal."),
                 "de": _clean_scout_prose(sn.get("de") or "Verifiziertes Kommunikations- und Verhaltenssignal."),
@@ -1629,19 +1662,25 @@ class SupabaseStore:
         freshness, rel_label = format_relative_time(row.get("last_checked_at"))
         evidence = []
         for s in sources:
+            raw_sn = s.get("signal_note") or {"en": "", "de": ""}
+            quote_de = raw_sn.get("quoteDe") if isinstance(raw_sn, dict) else None
             evidence.append({
                 "id": s["id"],
                 "sourceType": s.get("source_type", "press"),
-                "outlet": s.get("outlet", "Media"),
+                "outlet": _clean_outlet_name(s.get("outlet", "Media")),
                 "title": s.get("title", ""),
                 "timestamp": s.get("timestamp_label", "ARTICLE"),
                 "date": s.get("published_date", ""),
                 "within12m": bool(s.get("within_12m", True)),
                 "context": s.get("context", "pressure"),
                 "traits": s.get("traits") or [],
-                "quoteOriginal": s.get("quote_original", ""),
+                "quoteOriginal": _clean_transcript_quote(s.get("quote_original", "")),
                 "quoteTranslated": s.get("quote_translated"),
-                "signalNote": s.get("signal_note") or {"en": "", "de": ""},
+                "quoteTranslatedDe": quote_de,
+                "signalNote": {
+                    "en": raw_sn.get("en", "") if isinstance(raw_sn, dict) else "",
+                    "de": raw_sn.get("de", "") if isinstance(raw_sn, dict) else "",
+                },
                 "url": s.get("url", ""),
             })
         sb = row.get("sources_breakdown") or {"youtube": 0, "press": 0, "pk": 0}
@@ -1805,11 +1844,14 @@ class SupabaseStore:
                 u = ev.get("url", "")
                 if not u:
                     continue
+                sn_payload = dict(ev.get("signalNote") or {"en": "", "de": ""})
+                if ev.get("quoteTranslatedDe"):
+                    sn_payload["quoteDe"] = ev["quoteTranslatedDe"]
                 by_url[u] = {
                     "id": ev.get("id") or make_source_id(dossier["id"], u),
                     "player_id": dossier["id"],
                     "source_type": ev.get("sourceType", "press"),
-                    "outlet": ev.get("outlet", "Media"),
+                    "outlet": _clean_outlet_name(ev.get("outlet", "Media")),
                     "title": ev.get("title", ""),
                     "url": u,
                     "timestamp_label": ev.get("timestamp", "ARTICLE"),
@@ -1819,7 +1861,7 @@ class SupabaseStore:
                     "traits": ev.get("traits") or [],
                     "quote_original": ev.get("quoteOriginal", ""),
                     "quote_translated": ev.get("quoteTranslated"),
-                    "signal_note": ev.get("signalNote") or {"en": "", "de": ""},
+                    "signal_note": sn_payload,
                 }
             if by_url:
                 http_json_request(

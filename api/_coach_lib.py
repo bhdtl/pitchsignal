@@ -6,7 +6,9 @@ from datetime import datetime, timezone
 
 from _lib import (
     EXCLUDED_PRESS_DOMAINS,
+    _clean_outlet_name,
     _clean_scout_prose,
+    _clean_transcript_quote,
     _extract_date_from_text_or_url,
     _extract_posted_date,
     _extract_yt_channel,
@@ -271,22 +273,23 @@ def discover_coach_sources(coach_name: str, days: int | None = None, exclude_url
 
 
 COACH_SYSTEM_PROMPT = """You are PitchSignal, a senior football recruitment & leadership analyst profiling head coaches for sporting directors and squad planners.
-Your job is to evaluate HOW this head coach manages players, handles media pressure, communicates tactical demands, and shapes dressing-room culture based strictly on verifiable press conferences and interviews.
+Your job is to evaluate HOW this head coach manages players, handles media pressure, communicates expectations, and shapes dressing-room culture based strictly on verifiable press conferences and interviews.
 
 STRICT INTEGRITY RULES:
-1. ZERO FABRICATION: Every quote in `evidence`, every event in `incidents`, and every `url` MUST come verbatim from the provided `VERIFIED PRESS CONFERENCES & INTERVIEWS` (do NOT put bio/Wikipedia/Transfermarkt links into `evidence`). NEVER invent URLs or quotes.
-2. DEEP EVIDENCE: Extract 8-12 distinct verbatim quotes spanning different press conferences, post-match reactions, and interviews (especially how the coach talks about players, mistakes, defeats, and standards).
-3. REAL DATES & TIMESTAMPS: Extract exact `[MM:SS]` timestamps when visible in transcripts. Use exact `published_date` from the source or `""` if unknown. NEVER guess today's date.
-4. NO FAKE INCIDENTS: Return `"incidents": []` unless an actual documented public clash, player-criticism storm, or media controversy appears in the provided sources.
-5. CANONICAL FULL NAME & LIVE CURRENT-SEASON CLUB/LEAGUE (CRITICAL):
-   - Always output `"fullName"` as the head coach's official full first and last name with proper capitalization (e.g. `"Frank Lampard"`, `"Xabi Alonso"`, `"Jürgen Klopp"`, even if the user input was only `"lampard"` or `"klopp"`).
+1. ZERO FABRICATION: Every quote in `evidence`, every event in `incidents`, and every `url` MUST come from the provided `VERIFIED PRESS CONFERENCES & INTERVIEWS` (do NOT put bio/Wikipedia/Transfermarkt links into `evidence`). NEVER invent URLs or quotes.
+2. LEADERSHIP & PSYCHOLOGY FOCUS (ZERO TACTICAL FLUFF): Focus `executiveSummary`, `idealPlayerProfile`, and `frictionTriggers` strictly on man-management, communication, accountability, emotional control, player protection, and dressing-room culture — NOT on formations or tactical schematics.
+3. BROAD EVIDENCE & CLEAN QUOTES: Extract 8-12 strongest distinct quotes spanning as many different press conferences and interviews as possible (prefer 1 per source URL, max 2). Gently smooth obvious YouTube auto-caption stutters without altering meaning. Strip emojis or "(verified)" from `outlet`.
+4. REAL DATES & TIMESTAMPS: Extract exact `[MM:SS]` timestamps when visible in transcripts. Use exact `published_date` from the source or `""` if unknown. NEVER guess today's date.
+5. NO FAKE INCIDENTS: Return `"incidents": []` unless an actual documented public clash, player-criticism storm, or media controversy appears in the provided sources.
+6. COMMONLY KNOWN FULL NAME & LIVE CURRENT-SEASON CLUB/LEAGUE (CRITICAL):
+   - Always output `"fullName"` as the head coach's commonly known professional full name (2-3 words, e.g. `"Frank Lampard"`, `"Xabi Alonso"`, `"Jürgen Klopp"`).
    - Check `TODAY_DATE`, `CURRENT_SEASON`, and `LIVE_BIO_VERIFICATION_SOURCES` to verify BOTH the coach's ACTUAL current club AND the ACTUAL league that club plays in RIGHT NOW during `CURRENT_SEASON` (accounting for recent promotions, relegations, sackings, or new appointments). NEVER rely on outdated 2024/2025 training memory when live sources show a promotion or club change.
-6. HUMAN SCOUTING VOICE: Write short, direct, natural sentences like an experienced football executive. NEVER use semicolons (;) or em-dashes (—) anywhere in summaries, profiles, friction triggers, incidents, or notes. Always use periods (.).
-7. BILINGUAL OUTPUT: Provide all narrative fields in BOTH English ("en") and German ("de"). Keep `quoteOriginal` verbatim in its original language, with `quoteTranslated` in English whenever non-English.
-8. VALID JSON ONLY: Return strictly one valid JSON object matching this exact schema:
+7. HUMAN SCOUTING VOICE: Write short, direct, natural sentences like an experienced football executive. NEVER use semicolons (;) or em-dashes (—) anywhere in summaries, profiles, friction triggers, incidents, or notes. Always use periods (.).
+8. FULL BILINGUAL OUTPUT (INCLUDING QUOTES IN BOTH EN & DE): Provide all narrative fields in BOTH English ("en") and German ("de"). Keep `quoteOriginal` in its original language, provide `quoteTranslated` in natural English (or `null` if already English), AND provide `quoteTranslatedDe` in natural German (or `null` if already German).
+9. VALID JSON ONLY: Return strictly one valid JSON object matching this exact schema:
 
 {
-  "fullName": "Official full first and last name with proper capitalization e.g. Frank Lampard",
+  "fullName": "Commonly known professional full name (2-3 words) e.g. Frank Lampard",
   "club": "Current club as of TODAY_DATE",
   "league": "Actual league that club plays in during CURRENT_SEASON (verify recent promotions/relegations)",
   "age": 45,
@@ -307,12 +310,12 @@ STRICT INTEGRITY RULES:
     "pressure": { "composure": 0-100, "intensity": 0-100 }
   },
   "communicationMarkers": {
-    "en": ["4-5 real recurring coaching themes or phrases"],
-    "de": ["4-5 echte wiederkehrende Führungs- oder Taktikbegriffe"]
+    "en": ["4-5 real recurring leadership themes or phrases"],
+    "de": ["4-5 echte wiederkehrende Führungs- oder Kommunikationsbegriffe"]
   },
   "executiveSummary": {
-    "en": "3-4 crisp sentences on leadership style, man-management, and dressing-room impact. No semicolons.",
-    "de": "3-4 klare Sätze zu Führungsstil, Umgang mit Spielern und Kabinen-Wirkung. Keine Semikolons."
+    "en": "3-4 crisp sentences strictly on leadership style, man-management, and dressing-room impact. No semicolons.",
+    "de": "3-4 klare Sätze strikt zu Führungsstil, Umgang mit Spielern und Kabinen-Wirkung. Keine Semikolons."
   },
   "idealPlayerProfile": {
     "en": ["3 concrete player personality types that thrive under this coach"],
@@ -335,14 +338,15 @@ STRICT INTEGRITY RULES:
   "evidence": [
     {
       "sourceType": "youtube" | "press" | "pk",
-      "outlet": "Exact outlet or channel",
+      "outlet": "Clean outlet or channel name (no emojis or '(verified)')",
       "title": "Exact title",
       "timestamp": "MM:SS if from transcript else VIDEO or ARTICLE",
       "date": "Exact YYYY-MM-DD or '' if unknown",
       "context": "win" | "loss" | "pressure",
       "dimensions": ["1-3 keys from: playerProtection, directness, tacticalStructure, emotionalIntensity, crisisComposure, developmentFocus"],
-      "quoteOriginal": "Verbatim quote spoken by the coach",
-      "quoteTranslated": "English translation if quoteOriginal is non-English, else null",
+      "quoteOriginal": "Clean verbatim quote spoken by the coach",
+      "quoteTranslated": "Natural English translation if quoteOriginal is non-English, else null",
+      "quoteTranslatedDe": "Natural German translation if quoteOriginal is non-German, else null",
       "signalNote": { "en": "1 crisp leadership takeaway", "de": "1 klares Führungs-Fazit" },
       "url": "EXACT url from provided sources"
     }
@@ -434,9 +438,12 @@ def synthesize_coach_dossier(
     today_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     valid_dim_keys = set(COACH_DIMENSION_KEYS)
     evidence = []
+    per_source_count: dict[str, int] = {}
     for ev in raw.get("evidence") or []:
         url = (ev.get("url") or "").strip()
         if url not in valid_by_url:
+            continue
+        if per_source_count.get(url, 0) >= 2:
             continue
         matched = valid_by_url[url]
         ctx = ev.get("context", "pressure")
@@ -453,14 +460,17 @@ def synthesize_coach_dossier(
         else:
             date_str = ""
         within_12m = _is_within_12m(date_str) if date_str else matched["within_12m"]
-        quote_orig = str(ev.get("quoteOriginal") or "").strip()
+        quote_orig = _clean_transcript_quote(ev.get("quoteOriginal"))
         if not quote_orig:
             continue
+        quote_en = _clean_transcript_quote(ev.get("quoteTranslated")) or None
+        quote_de = _clean_transcript_quote(ev.get("quoteTranslatedDe")) or None
+        per_source_count[url] = per_source_count.get(url, 0) + 1
         sn = ev.get("signalNote") or {}
         evidence.append({
             "id": make_source_id(coach_id, f"{url}::{ts}"),
             "sourceType": matched["source_type"],
-            "outlet": str(ev.get("outlet") or matched["outlet"])[:60],
+            "outlet": _clean_outlet_name(ev.get("outlet") or matched["outlet"]),
             "title": str(ev.get("title") or matched["title"])[:160],
             "timestamp": ts,
             "date": date_str,
@@ -468,7 +478,8 @@ def synthesize_coach_dossier(
             "context": ctx,
             "dimensions": ev_dims[:3],
             "quoteOriginal": quote_orig,
-            "quoteTranslated": ev.get("quoteTranslated"),
+            "quoteTranslated": quote_en,
+            "quoteTranslatedDe": quote_de,
             "signalNote": {
                 "en": _clean_scout_prose(sn.get("en") or "Verified coaching communication signal."),
                 "de": _clean_scout_prose(sn.get("de") or "Verifiziertes Führungs- und Kommunikationssignal."),
@@ -600,24 +611,29 @@ class CoachStore:
 
     def _row_to_coach(self, row: dict, sources: list[dict]) -> dict:
         freshness, rel_label = format_relative_time(row.get("last_checked_at"))
-        evidence = [
-            {
+        evidence = []
+        for s in sources:
+            raw_sn = s.get("signal_note") or {"en": "", "de": ""}
+            quote_de = raw_sn.get("quoteDe") if isinstance(raw_sn, dict) else None
+            evidence.append({
                 "id": s["id"],
                 "sourceType": s.get("source_type", "pk"),
-                "outlet": s.get("outlet", "Media"),
+                "outlet": _clean_outlet_name(s.get("outlet", "Media")),
                 "title": s.get("title", ""),
                 "timestamp": s.get("timestamp_label", "ARTICLE"),
                 "date": s.get("published_date", ""),
                 "within12m": bool(s.get("within_12m", True)),
                 "context": s.get("context", "pressure"),
                 "dimensions": s.get("dimensions") or [],
-                "quoteOriginal": s.get("quote_original", ""),
+                "quoteOriginal": _clean_transcript_quote(s.get("quote_original", "")),
                 "quoteTranslated": s.get("quote_translated"),
-                "signalNote": s.get("signal_note") or {"en": "", "de": ""},
+                "quoteTranslatedDe": quote_de,
+                "signalNote": {
+                    "en": raw_sn.get("en", "") if isinstance(raw_sn, dict) else "",
+                    "de": raw_sn.get("de", "") if isinstance(raw_sn, dict) else "",
+                },
                 "url": s.get("url", ""),
-            }
-            for s in sources
-        ]
+            })
         sb = row.get("sources_breakdown") or {"youtube": 0, "press": 0, "pk": 0}
         registry = sb.get("registry") if isinstance(sb, dict) else []
         return {
@@ -751,11 +767,14 @@ class CoachStore:
                 u = ev.get("url", "")
                 if not u:
                     continue
+                sn_payload = dict(ev.get("signalNote") or {"en": "", "de": ""})
+                if ev.get("quoteTranslatedDe"):
+                    sn_payload["quoteDe"] = ev["quoteTranslatedDe"]
                 by_url[u] = {
                     "id": ev.get("id") or make_source_id(coach["id"], u),
                     "coach_id": coach["id"],
                     "source_type": ev.get("sourceType", "pk"),
-                    "outlet": ev.get("outlet", "Media"),
+                    "outlet": _clean_outlet_name(ev.get("outlet", "Media")),
                     "title": ev.get("title", ""),
                     "url": u,
                     "timestamp_label": ev.get("timestamp", "ARTICLE"),
@@ -765,7 +784,7 @@ class CoachStore:
                     "dimensions": ev.get("dimensions") or [],
                     "quote_original": ev.get("quoteOriginal", ""),
                     "quote_translated": ev.get("quoteTranslated"),
-                    "signal_note": ev.get("signalNote") or {"en": "", "de": ""},
+                    "signal_note": sn_payload,
                 }
             if by_url:
                 http_json_request(
