@@ -959,7 +959,7 @@ export function renderDossier(state) {
                     </div>
                     <div style="display:flex;align-items:center;gap:8px;">
                       <span class="pill pill-${ctxColor}">${esc(ctxLabel)}</span>
-                      <span class="mono-label">${esc(ev.date)}</span>
+                      <span class="mono-label">${esc(ev.date || '—')}</span>
                     </div>
                   </div>
 

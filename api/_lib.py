@@ -523,13 +523,119 @@ def _extract_yt_channel(content: str) -> str:
     return "YouTube"
 
 
-def _extract_posted_date(content: str, fallback_date: str) -> str:
-    m = re.search(r"Posted:\s*(\d{4}-\d{2}-\d{2})", content or "")
-    if m:
-        return m.group(1)
-    if fallback_date and len(fallback_date) >= 10:
-        return fallback_date[:10]
+MONTH_MAP = {
+    "jan": "01", "january": "01", "januar": "01",
+    "feb": "02", "february": "02", "februar": "02",
+    "mar": "03", "march": "03", "märz": "03", "maerz": "03", "mär": "03",
+    "apr": "04", "april": "04",
+    "may": "05", "mai": "05",
+    "jun": "06", "june": "06", "juni": "06",
+    "jul": "07", "july": "07", "juli": "07",
+    "aug": "08", "august": "08",
+    "sep": "09", "sept": "09", "september": "09",
+    "oct": "10", "october": "10", "okt": "10", "oktober": "10",
+    "nov": "11", "november": "11",
+    "dec": "12", "december": "12", "dez": "12", "dezember": "12",
+}
+
+
+def _valid_iso_date(y: str, m: str, d: str) -> str:
+    try:
+        yi, mi, di = int(y), int(m), int(d)
+        cur_y = datetime.now(timezone.utc).year
+        if 2015 <= yi <= cur_y + 1 and 1 <= mi <= 12 and 1 <= di <= 31:
+            return f"{yi:04d}-{mi:02d}-{di:02d}"
+    except ValueError:
+        pass
     return ""
+
+
+def _extract_date_from_text_or_url(url: str, content: str, fallback_date: str) -> str:
+    """Extracts the real publication/upload date from Tavily metadata, URL, or content. Never fabricates today's date."""
+    # 1. Explicit Tavily published_date (e.g. "2026-01-17" or RFC/ISO string)
+    if fallback_date:
+        m = re.search(r"(20[12]\d)-(\d{2})-(\d{2})", fallback_date)
+        if m:
+            dt = _valid_iso_date(m.group(1), m.group(2), m.group(3))
+            if dt:
+                return dt
+
+    # 2. Explicit Posted / Published markers in snippet (e.g. YouTube "Posted: 2024-02-21")
+    for pat in (
+        r"(?:Posted|Published|Date|Upload(?:ed)?|Veröffentlicht)[:\s]+(20[12]\d)-(\d{1,2})-(\d{1,2})",
+        r'"(?:publishDate|datePublished|uploadDate)"\s*:\s*"(20[12]\d)-(\d{2})-(\d{2})',
+    ):
+        m = re.search(pat, content or "", flags=re.IGNORECASE)
+        if m:
+            dt = _valid_iso_date(m.group(1), m.group(2), m.group(3))
+            if dt:
+                return dt
+
+    # 3. Date embedded in URL path (e.g. /2026-01-17- or /2025/11/22/)
+    m = re.search(r"(20[12]\d)[-/](\d{2})[-/](\d{2})", url or "")
+    if m:
+        dt = _valid_iso_date(m.group(1), m.group(2), m.group(3))
+        if dt:
+            return dt
+
+    # 4. German numeric date in header/top of article (e.g. 17.01.2026)
+    head = (content or "")[:700]
+    m = re.search(r"\b(\d{1,2})\.(\d{1,2})\.(20[12]\d)\b", head)
+    if m:
+        dt = _valid_iso_date(m.group(3), m.group(2), m.group(1))
+        if dt:
+            return dt
+
+    # 5. Written month dates (e.g. "17 January 2026", "17. Januar 2026", "January 17, 2026")
+    m = re.search(r"\b(\d{1,2})\.?\s+([A-Za-zäöüÄÖÜ]+)\s+(20[12]\d)\b", head)
+    if m and m.group(2).lower() in MONTH_MAP:
+        dt = _valid_iso_date(m.group(3), MONTH_MAP[m.group(2).lower()], m.group(1))
+        if dt:
+            return dt
+    m = re.search(r"\b([A-Za-zäöüÄÖÜ]+)\s+(\d{1,2}),?\s+(20[12]\d)\b", head)
+    if m and m.group(1).lower() in MONTH_MAP:
+        dt = _valid_iso_date(m.group(3), MONTH_MAP[m.group(1).lower()], m.group(2))
+        if dt:
+            return dt
+
+    return ""
+
+
+def fetch_page_publish_date(url: str) -> str:
+    """Fast lightweight metadata peek for true YouTube upload date or article publish date."""
+    try:
+        req = urllib.request.Request(
+            url,
+            headers={
+                "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36",
+                "Accept-Language": "de-DE,de;q=0.9,en;q=0.8",
+            },
+        )
+        with urllib.request.urlopen(req, timeout=4) as resp:
+            # Read first 220KB (enough for YouTube microformat/datePublished & article meta tags)
+            chunk = resp.read(220_000).decode("utf-8", errors="ignore")
+    except Exception:
+        return ""
+
+    patterns = (
+        r'"publishDate"\s*:\s*"(20[12]\d)-(\d{2})-(\d{2})',
+        r'itemprop="datePublished"\s+content="(20[12]\d)-(\d{2})-(\d{2})',
+        r'property="article:published_time"\s+content="(20[12]\d)-(\d{2})-(\d{2})',
+        r'content="(20[12]\d)-(\d{2})-(\d{2})[^"]*"\s+property="article:published_time"',
+        r'"datePublished"\s*:\s*"(20[12]\d)-(\d{2})-(\d{2})',
+        r'<time[^>]+datetime="(20[12]\d)-(\d{2})-(\d{2})',
+    )
+    for pat in patterns:
+        m = re.search(pat, chunk, flags=re.IGNORECASE)
+        if m:
+            dt = _valid_iso_date(m.group(1), m.group(2), m.group(3))
+            if dt:
+                return dt
+    return ""
+
+
+def _extract_posted_date(content: str, fallback_date: str, url: str = "") -> str:
+    return _extract_date_from_text_or_url(url, content, fallback_date)
 
 
 def _is_within_12m(date_str: str) -> bool:
@@ -690,8 +796,8 @@ def discover_player_sources(player_name: str, days: int | None = None, exclude_u
                 continue
 
             seen_urls.add(url_key)
-            pub_date = _extract_posted_date(snippet, item.get("published_date") or "")
-            is_recent = _is_within_12m(pub_date) or lane_name == "yt_recent"
+            pub_date = _extract_posted_date(snippet, item.get("published_date") or "", canonical_url)
+            is_recent = _is_within_12m(pub_date) or (not pub_date and lane_name == "yt_recent")
             rank, tier = _source_quality_rank(score, "youtube.com", True, bool(ts), is_recent, lane_name)
             is_pk = any(k in title.lower() for k in ["pressekonferenz", "press conference", " pk", "pk "])
             yt_candidates.append({
@@ -700,7 +806,7 @@ def discover_player_sources(player_name: str, days: int | None = None, exclude_u
                 "title": title[:180],
                 "url": canonical_url,
                 "video_id": yt_id,
-                "published_date": pub_date or datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+                "published_date": pub_date,
                 "within_12m": is_recent,
                 "timestamp_label": ts or "VIDEO",
                 "content": snippet[:2800],
@@ -720,8 +826,8 @@ def discover_player_sources(player_name: str, days: int | None = None, exclude_u
 
             seen_urls.add(url_key)
             host = urllib.parse.urlparse(canonical_url).netloc.replace("www.", "").lower()
-            pub_date = (item.get("published_date") or "")[:10]
-            is_recent = _is_within_12m(pub_date) or lane_name == "press_recent"
+            pub_date = _extract_date_from_text_or_url(canonical_url, combined, item.get("published_date") or "")
+            is_recent = _is_within_12m(pub_date) or (not pub_date and lane_name == "press_recent")
             rank, tier = _source_quality_rank(score, host, False, False, is_recent, lane_name)
             is_pk = any(k in f"{title} {canonical_url}".lower() for k in ["pressekonferenz", "press-conference", "press conference"])
             press_candidates.append({
@@ -729,7 +835,7 @@ def discover_player_sources(player_name: str, days: int | None = None, exclude_u
                 "outlet": host or "Press",
                 "title": title[:180],
                 "url": canonical_url,
-                "published_date": pub_date or datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+                "published_date": pub_date,
                 "within_12m": is_recent,
                 "timestamp_label": "ARTICLE",
                 "content": combined,
@@ -761,22 +867,38 @@ def discover_player_sources(player_name: str, days: int | None = None, exclude_u
         if len(selected_press) >= 10:
             break
 
-    # Enrich YouTube videos missing inline transcripts in parallel (capped for speed)
-    to_enrich = [v for v in selected_yt if not v["has_ts"]][:4]
-    if to_enrich:
-        def _enrich_one(v):
-            txt, ts = fetch_youtube_transcript(v["video_id"], max_chars=2200)
-            if txt:
-                v["content"] = f"{v['content']}\n\n{txt}".strip()[:3000]
-                v["timestamp_label"] = ts
-                v["has_ts"] = True
-                v["tier"] = "primary"
-        with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:
-            list(ex.map(_enrich_one, to_enrich))
+    # Enrich missing YouTube transcripts AND missing real publish dates in parallel!
+    all_selected = selected_yt + selected_press
+    to_enrich_ts = [v for v in selected_yt if not v["has_ts"]][:4]
+    to_enrich_dates = [s for s in all_selected if not s["published_date"]]
+
+    def _enrich_ts(v):
+        txt, ts = fetch_youtube_transcript(v["video_id"], max_chars=2200)
+        if txt:
+            v["content"] = f"{v['content']}\n\n{txt}".strip()[:3000]
+            v["timestamp_label"] = ts
+            v["has_ts"] = True
+            v["tier"] = "primary"
+
+    def _enrich_date(s):
+        dt = fetch_page_publish_date(s["url"])
+        if dt:
+            s["published_date"] = dt
+            s["within_12m"] = _is_within_12m(dt)
+
+    if to_enrich_ts or to_enrich_dates:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex:
+            futs = [ex.submit(_enrich_ts, v) for v in to_enrich_ts]
+            futs += [ex.submit(_enrich_date, s) for s in to_enrich_dates]
+            for f in concurrent.futures.as_completed(futs):
+                try:
+                    f.result()
+                except Exception:
+                    pass
 
     # Strip internal helper keys before returning
     final_sources = []
-    for s in selected_yt + selected_press:
+    for s in all_selected:
         final_sources.append({
             "source_type": s["source_type"],
             "outlet": s["outlet"],
@@ -916,7 +1038,7 @@ REQUIRED JSON SCHEMA:
       "outlet": "Exact channel or publication name",
       "title": "Exact interview/video title",
       "timestamp": "MM:SS from transcript if available, else VIDEO or ARTICLE",
-      "date": "YYYY-MM-DD",
+      "date": "Exact original interview/upload YYYY-MM-DD from published_date or source text; use '' if unknown — NEVER use today's date",
       "context": "win" | "loss" | "pressure",
       "traits": ["1-3 keys from: courage, volatility, composure, teamOrientation, accountability, mediaDiscipline"],
       "quoteOriginal": "Real verbatim quote spoken/written by the player from the provided source",
@@ -1105,8 +1227,16 @@ def synthesize_dossier(player_name: str, discovered_sources: list[dict], existin
         ev_traits = [tk for tk in (ev.get("traits") or []) if tk in valid_trait_keys] or ["accountability"]
         ts = str(ev.get("timestamp") or matched_src["timestamp_label"])[:16]
         final_url = attach_youtube_timestamp(url, ts) if extract_youtube_id(url) else url
-        date_str = str(ev.get("date") or matched_src["published_date"])[:10]
-        within_12m = _is_within_12m(date_str) or matched_src["within_12m"]
+        today_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        raw_ev_date = str(ev.get("date") or "").strip()[:10]
+        # Prefer verified scraped/metadata published_date; reject LLM guessing today's date when source has no date
+        if matched_src["published_date"]:
+            date_str = matched_src["published_date"]
+        elif raw_ev_date and raw_ev_date != today_str and re.match(r"^20[12]\d-\d{2}-\d{2}$", raw_ev_date):
+            date_str = raw_ev_date
+        else:
+            date_str = ""
+        within_12m = _is_within_12m(date_str) if date_str else matched_src["within_12m"]
         sn = ev.get("signalNote") or {}
         quote_orig = str(ev.get("quoteOriginal") or "").strip()
         if not quote_orig:
