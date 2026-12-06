@@ -104,6 +104,33 @@ const ICONS = {
   chemistry: `<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="6" cy="12" r="3"/><circle cx="18" cy="6" r="3"/><circle cx="18" cy="18" r="3"/><line x1="8.7" y1="10.7" x2="15.3" y2="7.3"/><line x1="8.7" y1="13.3" x2="15.3" y2="16.7"/></svg>`,
 };
 
+function renderProgressTerminal({ id = '', label, target, step = 0, steps = [] }) {
+  const pct = Math.min(95, Math.max(15, Math.round(((step + 1) / Math.max(1, steps.length)) * 92)));
+  return `
+    <div class="scan-terminal" ${id ? `id="${esc(id)}"` : ''} style="margin-bottom:18px;">
+      <div class="scan-terminal-head">
+        <span style="display:inline-flex;align-items:center;gap:8px;">
+          <span class="btn-spinner"></span>
+          <span>&gt; ${esc(label)}${target ? ` :: "${esc(target)}"` : ''}</span>
+        </span>
+        <span>${pct}%</span>
+      </div>
+      <div class="scan-progress-track">
+        <div class="scan-progress-fill" style="width:${pct}%"></div>
+      </div>
+      <div class="scan-steps">
+        ${steps
+          .map((stepLabel, idx) => {
+            const status = idx < step ? 'done' : idx === step ? 'active' : '';
+            const icon = idx < step ? '✓' : idx === step ? '▸' : '·';
+            return `<div class="scan-step ${status}"><span>${icon}</span><span>0${idx + 1} · ${esc(stepLabel)}</span></div>`;
+          })
+          .join('')}
+      </div>
+    </div>
+  `;
+}
+
 export function renderSidebar(state) {
   const { lang, activeView, players, coaches, selectedPlayerId } = state;
   const trackedPlayers = players.filter((p) => p.tracked);
@@ -138,12 +165,9 @@ export function renderSidebar(state) {
           <button class="nav-item ${activeView === 'overview' ? 'active' : ''}" data-action="nav" data-view="overview">
             <span class="nav-item-left">${ICONS.radar}<span>${esc(t(lang, 'nav.overview'))}</span></span>
           </button>
-          <button class="nav-item ${activeView === 'directory' ? 'active' : ''}" data-action="nav" data-view="directory">
+          <button class="nav-item ${activeView === 'directory' || activeView === 'dossier' ? 'active' : ''}" data-action="nav" data-view="directory">
             <span class="nav-item-left">${ICONS.grid}<span>${esc(t(lang, 'nav.directory'))}</span></span>
             <span class="kbd">${players.length}</span>
-          </button>
-          <button class="nav-item ${activeView === 'dossier' ? 'active' : ''}" data-action="nav" data-view="dossier">
-            <span class="nav-item-left">${ICONS.file}<span>${esc(t(lang, 'nav.dossier'))}</span></span>
           </button>
           <button class="nav-item ${activeView === 'coaches' || activeView === 'coach-dossier' ? 'active' : ''}" data-action="nav" data-view="coaches">
             <span class="nav-item-left">${ICONS.coach}<span>${esc(t(lang, 'nav.coaches'))}</span></span>
@@ -418,24 +442,12 @@ export function renderOverview(state) {
 
       ${
         discovery.scanning
-          ? `
-        <div class="scan-terminal">
-          <div class="scan-terminal-head">
-            <span>&gt; ${esc(t(lang, 'overview.scanningLabel'))} :: "${esc(discovery.targetName)}"</span>
-            <span>${Math.min(100, Math.round(((discovery.step + 1) / scanSteps.length) * 100))}%</span>
-          </div>
-          <div class="scan-steps">
-            ${scanSteps
-              .map((label, idx) => {
-                const status =
-                  idx < discovery.step ? 'done' : idx === discovery.step ? 'active' : '';
-                const icon = idx < discovery.step ? '✓' : idx === discovery.step ? '▸' : '·';
-                return `<div class="scan-step ${status}"><span>${icon}</span><span>0${idx + 1} · ${esc(label)}</span></div>`;
-              })
-              .join('')}
-          </div>
-        </div>
-      `
+          ? renderProgressTerminal({
+              label: t(lang, 'overview.scanningLabel'),
+              target: discovery.targetName,
+              step: discovery.step,
+              steps: scanSteps,
+            })
           : ''
       }
     </section>
@@ -726,8 +738,11 @@ export function renderDossier(state) {
         </div>
 
         <div class="dossier-actions">
+          <button class="btn" data-action="nav" data-view="directory">
+            ← ${esc(t(lang, 'nav.directory'))}
+          </button>
           <button class="btn ${dossierUi.syncing ? '' : 'btn-emerald'}" data-action="sync-player" data-id="${esc(player.id)}" ${dossierUi.syncing ? 'disabled' : ''}>
-            ${ICONS.refresh}
+            <span class="${dossierUi.syncing ? 'spin-icon' : ''}" style="display:inline-flex;">${ICONS.refresh}</span>
             <span>${esc(dossierUi.syncing ? t(lang, 'dossier.syncing') : t(lang, 'dossier.syncBtn'))}</span>
           </button>
           <button class="btn" data-action="toggle-track" data-id="${esc(player.id)}">
@@ -775,6 +790,30 @@ export function renderDossier(state) {
         </div>
       </div>
     </section>
+
+    ${
+      dossierUi.syncing
+        ? renderProgressTerminal({
+            label: lang === 'de' ? 'PROFIL-UPDATE LÄUFT' : 'UPDATING PLAYER PROFILE',
+            target: player.name,
+            step: dossierUi.syncStep || 0,
+            steps:
+              lang === 'de'
+                ? [
+                    'Aktuellen Verein, Liga & Profil-Daten prüfen',
+                    'Neue YouTube-Interviews & Pressekonferenzen suchen',
+                    'Aussagen & Kommunikationsmuster neu bewerten',
+                    'Report und Datenbank aktualisieren',
+                  ]
+                : [
+                    'Verifying current club, league & profile data',
+                    'Searching new YouTube interviews & press conferences',
+                    'Re-evaluating quotes & behavioral signals',
+                    'Updating report and database',
+                  ],
+          })
+        : ''
+    }
 
     <section class="verdict-grid">
       <div class="panel panel-pad">
@@ -1592,23 +1631,12 @@ export function renderCoaches(state) {
 
       ${
         coachDiscovery.scanning
-          ? `
-        <div class="scan-terminal">
-          <div class="scan-terminal-head">
-            <span>&gt; ${esc(t(lang, 'overview.scanningLabel'))} :: "${esc(coachDiscovery.targetName)}"</span>
-            <span>${Math.min(100, Math.round(((coachDiscovery.step + 1) / scanSteps.length) * 100))}%</span>
-          </div>
-          <div class="scan-steps">
-            ${scanSteps
-              .map((label, idx) => {
-                const status = idx < coachDiscovery.step ? 'done' : idx === coachDiscovery.step ? 'active' : '';
-                const icon = idx < coachDiscovery.step ? '✓' : idx === coachDiscovery.step ? '▸' : '·';
-                return `<div class="scan-step ${status}"><span>${icon}</span><span>0${idx + 1} · ${esc(label)}</span></div>`;
-              })
-              .join('')}
-          </div>
-        </div>
-      `
+          ? renderProgressTerminal({
+              label: t(lang, 'overview.scanningLabel'),
+              target: coachDiscovery.targetName,
+              step: coachDiscovery.step,
+              steps: scanSteps,
+            })
           : ''
       }
     </section>
@@ -1686,7 +1714,7 @@ export function renderCoachDossier(state) {
             ← ${esc(t(lang, 'nav.coaches'))}
           </button>
           <button class="btn ${coachUi.syncing ? '' : 'btn-emerald'}" data-action="sync-coach" data-name="${esc(coach.name)}" ${coachUi.syncing ? 'disabled' : ''}>
-            ${ICONS.refresh}
+            <span class="${coachUi.syncing ? 'spin-icon' : ''}" style="display:inline-flex;">${ICONS.refresh}</span>
             <span>${esc(coachUi.syncing ? t(lang, 'dossier.syncing') : t(lang, 'dossier.syncBtn'))}</span>
           </button>
           <button class="btn btn-ghost" style="color:var(--text-muted);padding:7px 9px;" data-action="delete-coach" data-id="${esc(coach.id)}" title="${lang === 'de' ? 'Trainer löschen' : 'Delete coach'}">
@@ -1718,6 +1746,30 @@ export function renderCoachDossier(state) {
         </div>
       </div>
     </section>
+
+    ${
+      coachUi.syncing
+        ? renderProgressTerminal({
+            label: lang === 'de' ? 'TRAINER-UPDATE LÄUFT' : 'UPDATING COACH PROFILE',
+            target: coach.name,
+            step: coachUi.syncStep || 0,
+            steps:
+              lang === 'de'
+                ? [
+                    'Vollständigen Namen, Verein & aktuelle Liga verifizieren',
+                    'Neue Pressekonferenzen & Trainer-Interviews suchen',
+                    'Führungsstil, Spielerschutz & Krisenverhalten bewerten',
+                    'Trainer-Dossier und Datenbank aktualisieren',
+                  ]
+                : [
+                    'Verifying official name, current club & season league',
+                    'Searching latest press conferences & interviews',
+                    'Evaluating leadership style, protection & crisis behavior',
+                    'Updating coach dossier and database',
+                  ],
+          })
+        : ''
+    }
 
     <section class="verdict-grid">
       <div class="panel panel-pad">
@@ -2612,10 +2664,36 @@ export function renderChemistry(state) {
         </div>
 
         <button class="btn btn-primary" style="width:100%;height:42px;" data-action="run-chemistry-brief" ${chemistryUi.loading ? 'disabled' : ''}>
-          ${esc(chemistryUi.loading ? t(lang, 'chemistry.generating') : t(lang, 'chemistry.generateCta'))} ↗
+          ${chemistryUi.loading ? `<span class="btn-spinner dark"></span>` : ''}
+          <span>${esc(chemistryUi.loading ? t(lang, 'chemistry.generating') : t(lang, 'chemistry.generateCta'))}${chemistryUi.loading ? '' : ' ↗'}</span>
         </button>
       </div>
     </section>
+
+    ${
+      chemistryUi.loading
+        ? renderProgressTerminal({
+            id: 'chemistry-loading-terminal',
+            label: lang === 'de' ? 'CHEMIE-GUTACHTEN & STRESSTEST LÄUFT' : 'GENERATING CHEMISTRY REPORT',
+            target: `${candidate.name}${activeClub ? ` → ${activeClub.name}` : coach ? ` × ${coach.name}` : ''}`,
+            step: chemistryUi.loadingStep || 0,
+            steps:
+              lang === 'de'
+                ? [
+                    'Spieler- und Trainer-Archetypen abgleichen',
+                    'Kader-Dynamik und Kabinen-Hierarchie simulieren',
+                    '3 Saison-Stresstests (Bank, Krise, Führung) ausarbeiten',
+                    'Transfer-Gesamturteil formulieren',
+                  ]
+                : [
+                    'Matching player and head coach archetypes',
+                    'Simulating squad dynamics and dressing-room hierarchy',
+                    'Running 3 season stress tests (bench, slump, hierarchy)',
+                    'Drafting final sporting-director verdict',
+                  ],
+          })
+        : ''
+    }
 
     ${
       brief

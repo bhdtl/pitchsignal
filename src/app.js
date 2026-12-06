@@ -108,6 +108,7 @@ const state = {
     showAllQuotes: false,
     showRegistry: false,
     syncing: false,
+    syncStep: 0,
   },
   coachUi: {
     timeframe: 'all',
@@ -117,6 +118,7 @@ const state = {
     showAllQuotes: false,
     showRegistry: false,
     syncing: false,
+    syncStep: 0,
   },
   chemistryUi: {
     clubId: savedPrefs.clubId ? normalizeClubKey(savedPrefs.clubId) : '',
@@ -128,6 +130,7 @@ const state = {
     mediaPressure: savedPrefs.mediaPressure || 'moderate',
     targetRole: savedPrefs.targetRole || 'leader',
     loading: false,
+    loadingStep: 0,
     brief: null,
   },
   picker: {
@@ -221,6 +224,7 @@ async function runCoachScan(rawName, forceRefresh = false) {
     state.coachDiscovery.step = 0;
   } else {
     state.coachUi.syncing = true;
+    state.coachUi.syncStep = 0;
   }
   render();
 
@@ -230,7 +234,11 @@ async function runCoachScan(rawName, forceRefresh = false) {
         setTimeout(() => { state.coachDiscovery.step = 2; render(); }, 3200),
         setTimeout(() => { state.coachDiscovery.step = 3; render(); }, 6000),
       ]
-    : [];
+    : [
+        setTimeout(() => { state.coachUi.syncStep = 1; render(); }, 1000),
+        setTimeout(() => { state.coachUi.syncStep = 2; render(); }, 3500),
+        setTimeout(() => { state.coachUi.syncStep = 3; render(); }, 7000),
+      ];
 
   try {
     const res = await analyzeCoachLive(name, forceRefresh);
@@ -289,7 +297,19 @@ async function runChemistryBrief() {
   const squad = activeSquad.slice(0, 15);
 
   state.chemistryUi.loading = true;
+  state.chemistryUi.loadingStep = 0;
   render();
+  setTimeout(() => {
+    document
+      .getElementById('chemistry-loading-terminal')
+      ?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }, 30);
+
+  const timers = [
+    setTimeout(() => { state.chemistryUi.loadingStep = 1; render(); }, 1100),
+    setTimeout(() => { state.chemistryUi.loadingStep = 2; render(); }, 3200),
+    setTimeout(() => { state.chemistryUi.loadingStep = 3; render(); }, 6200),
+  ];
 
   try {
     const candArch = classifyPlayerArchetype(candidate);
@@ -307,6 +327,7 @@ async function runChemistryBrief() {
       coachPayload: coach,
       squadPayload: squad,
     });
+    timers.forEach(clearTimeout);
     state.chemistryUi.loading = false;
 
     if (res.ok && res.data?.brief) {
@@ -326,6 +347,7 @@ async function runChemistryBrief() {
     render();
     showToast(res.data?.error || `Chemistry API Error (HTTP ${res.status})`, 'error');
   } catch (err) {
+    timers.forEach(clearTimeout);
     state.chemistryUi.loading = false;
     render();
     showToast(`Chemistry error: ${err.message}`, 'error');
@@ -415,11 +437,19 @@ async function syncPlayerDelta(playerId) {
   if (!player || state.dossierUi.syncing) return;
 
   state.dossierUi.syncing = true;
+  state.dossierUi.syncStep = 0;
   render();
+
+  const timers = [
+    setTimeout(() => { state.dossierUi.syncStep = 1; render(); }, 1000),
+    setTimeout(() => { state.dossierUi.syncStep = 2; render(); }, 3500),
+    setTimeout(() => { state.dossierUi.syncStep = 3; render(); }, 7000),
+  ];
 
   try {
     const existingUrls = (player.evidence || []).map((e) => e.url).filter(Boolean);
     const res = await syncPlayerLive(player.id, player.name, existingUrls);
+    timers.forEach(clearTimeout);
     state.dossierUi.syncing = false;
 
     if (!res.ok) {
@@ -442,6 +472,7 @@ async function syncPlayerDelta(playerId) {
       showToast(t(state.lang, 'dossier.noDeltaToast'));
     }
   } catch (err) {
+    timers.forEach(clearTimeout);
     state.dossierUi.syncing = false;
     render();
     showToast(`Delta sync error: ${err.message}`, 'error');

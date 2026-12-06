@@ -686,6 +686,58 @@ button {
   color: var(--accent-canary);
 }
 
+.scan-progress-track {
+  height: 3px;
+  background: var(--bg-elevated);
+  border-radius: 2px;
+  overflow: hidden;
+  margin-bottom: 12px;
+}
+
+.scan-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--accent-emerald), var(--accent-canary), var(--accent-emerald));
+  background-size: 200% 100%;
+  border-radius: 2px;
+  transition: width 0.45s ease;
+  animation: progress-shimmer 1.6s linear infinite;
+}
+
+.spin-icon {
+  animation: spin-360 0.9s linear infinite;
+}
+
+.btn-spinner {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1.8px solid rgba(62, 207, 142, 0.25);
+  border-top-color: var(--accent-emerald);
+  display: inline-block;
+  flex-shrink: 0;
+  animation: spin-360 0.75s linear infinite;
+}
+
+.btn-spinner.dark {
+  border-color: rgba(9, 9, 11, 0.22);
+  border-top-color: #09090b;
+}
+
+@keyframes spin-360 {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes progress-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
 /* HackLLM-style Hairline Stat Bar */
 .stat-bar {
   display: grid;
