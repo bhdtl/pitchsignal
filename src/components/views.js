@@ -95,10 +95,10 @@ function getLeadership(player) {
   const resScore = Math.max(25, Math.min(96, Math.round(rawRes)));
   const resTier = resScore >= 80 ? 'proven' : resScore >= 65 ? 'ready' : resScore >= 52 ? 'sensitive' : 'volatile';
   const resLabels = {
-    proven: { en: 'BIG-STAGE PROVEN', de: 'GROSSBÜHNEN-FEST' },
-    ready: { en: 'PRESSURE-READY', de: 'DRUCKSTABIL' },
-    sensitive: { en: 'CONTEXT-SENSITIVE', de: 'SITUATIONSABHÄNGIG' },
-    volatile: { en: 'PRESSURE-VOLATILE', de: 'DRUCKANFÄLLIG' },
+    proven: { en: 'HIGH COMPOSURE', de: 'NERVENSTARK' },
+    ready: { en: 'STEADY', de: 'STABIL' },
+    sensitive: { en: 'VARIABLE', de: 'SCHWANKEND' },
+    volatile: { en: 'VOLATILE', de: 'ANFÄLLIG' },
   };
 
   return {
@@ -493,10 +493,10 @@ export function renderPlayerCard(player, lang) {
           </span>
         </div>
         <div class="kv-row">
-          <span class="kv-key">${lang === 'de' ? 'DRUCKFESTIGKEIT' : 'BIG-STAGE NERVE'}</span>
+          <span class="kv-key">${lang === 'de' ? 'DRUCKRESISTENZ' : 'PRESSURE RESILIENCE'}</span>
           <span class="kv-val" style="display:flex;align-items:center;gap:8px;">
             <strong style="color:${resilienceColor(lead.resilienceTier)}">${lead.resilienceScore}/100</strong>
-            <span style="color:var(--text-muted);font-size:10px;">${esc((lead.resilienceLabel || { en: 'PRESSURE-READY', de: 'DRUCKSTABIL' })[lang])}</span>
+            <span style="color:var(--text-muted);font-size:10px;">${esc((lead.resilienceLabel || { en: 'STEADY', de: 'STABIL' })[lang])}</span>
           </span>
         </div>
         <div class="kv-row">
@@ -997,11 +997,11 @@ export function renderDossier(state) {
                 <span class="pill" style="color:${leadCol};border-color:${leadCol};background:transparent;">${esc(lead.label[lang])}</span>
               </div>
               <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border-subtle);">
-                <div class="mono-label" style="font-size:9.5px;">${lang === 'de' ? 'DRUCK- & BÜHNEN-FESTIGKEIT' : 'BIG-STAGE RESILIENCE'}</div>
+                <div class="mono-label" style="font-size:9.5px;">${lang === 'de' ? 'DRUCKRESISTENZ' : 'PRESSURE RESILIENCE'}</div>
                 <div style="display:flex;align-items:center;gap:8px;margin-top:4px;flex-wrap:wrap;">
                   <strong style="font-family:var(--font-mono);font-size:15px;color:${resilienceColor(lead.resilienceTier)}">${lead.resilienceScore}/100</strong>
                   <span class="pill" style="color:${resilienceColor(lead.resilienceTier)};border-color:${resilienceColor(lead.resilienceTier)};background:transparent;">
-                    ${esc((lead.resilienceLabel || { en: 'PRESSURE-READY', de: 'DRUCKSTABIL' })[lang])}
+                    ${esc((lead.resilienceLabel || { en: 'STEADY', de: 'STABIL' })[lang])}
                   </span>
                 </div>
               </div>

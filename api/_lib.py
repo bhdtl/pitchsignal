@@ -1061,16 +1061,16 @@ def compute_leadership_profile(
     res_score = max(25, min(96, int(round(raw_res))))
     if res_score >= 80:
         res_tier = "proven"
-        res_label = {"en": "BIG-STAGE PROVEN", "de": "GROSSBÜHNEN-FEST"}
+        res_label = {"en": "HIGH COMPOSURE", "de": "NERVENSTARK"}
     elif res_score >= 65:
         res_tier = "ready"
-        res_label = {"en": "PRESSURE-READY", "de": "DRUCKSTABIL"}
+        res_label = {"en": "STEADY", "de": "STABIL"}
     elif res_score >= 52:
         res_tier = "sensitive"
-        res_label = {"en": "CONTEXT-SENSITIVE", "de": "SITUATIONSABHÄNGIG"}
+        res_label = {"en": "VARIABLE", "de": "SCHWANKEND"}
     else:
         res_tier = "volatile"
-        res_label = {"en": "PRESSURE-VOLATILE", "de": "DRUCKANFÄLLIG"}
+        res_label = {"en": "VOLATILE", "de": "ANFÄLLIG"}
 
     return {
         "score": score,
