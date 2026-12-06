@@ -6,6 +6,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 from _coach_lib import CoachStore, discover_coach_sources, synthesize_coach_dossier
 from _lib import (
     fetch_live_entity_bio,
+    get_current_season_label,
     get_openrouter_key,
     get_tavily_key,
     legacy_slugify,
@@ -20,6 +21,9 @@ class handler(BaseHTTPRequestHandler):
         body = read_json_body(self)
         coach_name = str(body.get("coachName") or "").strip()
         force_refresh = bool(body.get("forceRefresh", False))
+        batch_mode = bool(body.get("batchMode", False))
+        club_hint = str(body.get("clubHint") or "").strip()
+        league_hint = str(body.get("leagueHint") or "").strip()
 
         if len(coach_name) < 2:
             send_json(self, 400, {"error": "Please enter a valid coach name."})
@@ -47,9 +51,26 @@ class handler(BaseHTTPRequestHandler):
                 )
                 return
 
-        # 2. Fast Live Entity Resolution + Current-Season Club/League Bio Verification
-        bio_context = fetch_live_entity_bio(coach_name, role="coach")
-        search_name = bio_context.get("resolvedName") or coach_name
+        # 2. Live Entity Resolution + Current-Season Bio (skipped in batchMode when verified clubHint is supplied)
+        if batch_mode and club_hint:
+            today_str, season_str = get_current_season_label()
+            bio_context = {
+                "resolvedName": coach_name,
+                "todayDate": today_str,
+                "currentSeason": season_str,
+                "bioSources": [
+                    {
+                        "title": f"Verified {season_str} Coach Assignment",
+                        "url": "",
+                        "published_date": today_str,
+                        "content": f"{coach_name} is the current head coach of {club_hint} in the {league_hint or 'Bundesliga'} during the {season_str} season.",
+                    }
+                ],
+            }
+            search_name = coach_name
+        else:
+            bio_context = fetch_live_entity_bio(coach_name, role="coach")
+            search_name = bio_context.get("resolvedName") or coach_name
 
         # Re-check cache after resolving shorthand (e.g. "lampard" -> "Frank Lampard")
         resolved_id = slugify(search_name)
@@ -68,9 +89,9 @@ class handler(BaseHTTPRequestHandler):
                 return
 
         # 3. 5-Lane Press Conference & Leadership Discovery using canonical full name
-        discovered = discover_coach_sources(search_name)
+        discovered = discover_coach_sources(search_name, batch_mode=batch_mode)
         if not discovered and search_name.lower() != coach_name.lower():
-            discovered = discover_coach_sources(coach_name)
+            discovered = discover_coach_sources(coach_name, batch_mode=batch_mode)
         if not discovered:
             send_json(
                 self,

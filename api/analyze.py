@@ -7,6 +7,7 @@ from _lib import (
     SupabaseStore,
     discover_player_sources,
     fetch_live_entity_bio,
+    get_current_season_label,
     get_openrouter_key,
     get_tavily_key,
     legacy_slugify,
@@ -22,6 +23,10 @@ class handler(BaseHTTPRequestHandler):
         body = read_json_body(self)
         player_name = str(body.get("playerName") or "").strip()
         force_refresh = bool(body.get("forceRefresh", False))
+        batch_mode = bool(body.get("batchMode", False))
+        club_hint = str(body.get("clubHint") or "").strip()
+        league_hint = str(body.get("leagueHint") or "").strip()
+        position_hint = str(body.get("positionHint") or "").strip()
 
         if len(player_name) < 2:
             send_json(self, 400, {"error": "Please enter a valid player name."})
@@ -58,9 +63,26 @@ class handler(BaseHTTPRequestHandler):
                 )
                 return
 
-        # 2. Fast Live Entity Resolution + Current-Season Club/League Bio Verification
-        bio_context = fetch_live_entity_bio(player_name, role="player")
-        search_name = bio_context.get("resolvedName") or player_name
+        # 2. Live Entity Resolution + Current-Season Bio (skipped in batchMode when verified clubHint is supplied)
+        if batch_mode and club_hint:
+            today_str, season_str = get_current_season_label()
+            bio_context = {
+                "resolvedName": player_name,
+                "todayDate": today_str,
+                "currentSeason": season_str,
+                "bioSources": [
+                    {
+                        "title": f"Verified {season_str} Roster Entry",
+                        "url": "",
+                        "published_date": today_str,
+                        "content": f"{player_name} plays for {club_hint} in the {league_hint or 'Bundesliga'} during the {season_str} season.{f' Position: {position_hint}.' if position_hint else ''}",
+                    }
+                ],
+            }
+            search_name = player_name
+        else:
+            bio_context = fetch_live_entity_bio(player_name, role="player")
+            search_name = bio_context.get("resolvedName") or player_name
 
         # Check cache again if short input (e.g. "wirtz") resolved to full name ("Florian Wirtz")
         resolved_id = slugify(search_name)
@@ -79,9 +101,9 @@ class handler(BaseHTTPRequestHandler):
                 return
 
         # 3. Automated Multi-Source Discovery (YouTube + Press) using canonical full name
-        discovered = discover_player_sources(search_name)
+        discovered = discover_player_sources(search_name, batch_mode=batch_mode)
         if not discovered and search_name.lower() != player_name.lower():
-            discovered = discover_player_sources(player_name)
+            discovered = discover_player_sources(player_name, batch_mode=batch_mode)
         if not discovered:
             send_json(
                 self,

@@ -1,0 +1,223 @@
+{
+  "league": "Bundesliga",
+  "season": "2026/27",
+  "verifiedDate": "2026-12-06",
+  "clubs": [
+    {
+      "club": "FC Bayern München",
+      "coach": "Vincent Kompany",
+      "players": [
+        { "name": "Joshua Kimmich", "position": "CDM" },
+        { "name": "Manuel Neuer", "position": "GK" },
+        { "name": "Jamal Musiala", "position": "CAM" },
+        { "name": "Harry Kane", "position": "ST" },
+        { "name": "Jonathan Tah", "position": "CB" },
+        { "name": "Aleksandar Pavlović", "position": "CM" }
+      ]
+    },
+    {
+      "club": "Bayer 04 Leverkusen",
+      "coach": "Carles Martínez",
+      "players": [
+        { "name": "Robert Andrich", "position": "CDM" },
+        { "name": "Mark Flekken", "position": "GK" },
+        { "name": "Edmond Tapsoba", "position": "CB" },
+        { "name": "Aleix García", "position": "CM" },
+        { "name": "Patrik Schick", "position": "ST" },
+        { "name": "Malik Tillman", "position": "CAM" }
+      ]
+    },
+    {
+      "club": "Borussia Dortmund",
+      "coach": "Niko Kovač",
+      "players": [
+        { "name": "Gregor Kobel", "position": "GK" },
+        { "name": "Nico Schlotterbeck", "position": "CB" },
+        { "name": "Waldemar Anton", "position": "CB" },
+        { "name": "Felix Nmecha", "position": "CM" },
+        { "name": "Serhou Guirassy", "position": "ST" },
+        { "name": "Maximilian Beier", "position": "ST" }
+      ]
+    },
+    {
+      "club": "Eintracht Frankfurt",
+      "coach": "Albert Riera",
+      "players": [
+        { "name": "Robin Koch", "position": "CB" },
+        { "name": "Mario Götze", "position": "CAM" },
+        { "name": "Hugo Larsson", "position": "CM" },
+        { "name": "Jonathan Burkardt", "position": "ST" },
+        { "name": "Ritsu Doan", "position": "RW" },
+        { "name": "Arthur Theate", "position": "CB" }
+      ]
+    },
+    {
+      "club": "SC Freiburg",
+      "coach": "Julian Schuster",
+      "players": [
+        { "name": "Christian Günter", "position": "LB" },
+        { "name": "Matthias Ginter", "position": "CB" },
+        { "name": "Maximilian Eggestein", "position": "CM" },
+        { "name": "Vincenzo Grifo", "position": "LW" },
+        { "name": "Philipp Lienhart", "position": "CB" },
+        { "name": "Jan-Niklas Beste", "position": "RW" }
+      ]
+    },
+    {
+      "club": "RB Leipzig",
+      "coach": "Martín Demichelis",
+      "players": [
+        { "name": "David Raum", "position": "LB" },
+        { "name": "Willi Orban", "position": "CB" },
+        { "name": "Christoph Baumgartner", "position": "CAM" },
+        { "name": "Christopher Nkunku", "position": "ST" },
+        { "name": "Rocco Reitz", "position": "CM" },
+        { "name": "Antonio Nusa", "position": "LW" }
+      ]
+    },
+    {
+      "club": "VfB Stuttgart",
+      "coach": "Sebastian Hoeneß",
+      "players": [
+        { "name": "Deniz Undav", "position": "ST" },
+        { "name": "Angelo Stiller", "position": "CDM" },
+        { "name": "Atakan Karazor", "position": "CDM" },
+        { "name": "Maximilian Mittelstädt", "position": "LB" },
+        { "name": "Chris Führich", "position": "LW" },
+        { "name": "Ermedin Demirović", "position": "ST" }
+      ]
+    },
+    {
+      "club": "SV Werder Bremen",
+      "coach": "Daniel Thioune",
+      "players": [
+        { "name": "Marco Friedl", "position": "CB" },
+        { "name": "Mitchell Weiser", "position": "RB" },
+        { "name": "Jens Stage", "position": "CM" },
+        { "name": "Senne Lynen", "position": "CDM" },
+        { "name": "Marco Grüll", "position": "LW" },
+        { "name": "Justin Njinmah", "position": "ST" }
+      ]
+    },
+    {
+      "club": "1. FSV Mainz 05",
+      "coach": "Urs Fischer",
+      "players": [
+        { "name": "Silvan Widmer", "position": "RB" },
+        { "name": "Robin Zentner", "position": "GK" },
+        { "name": "Dominik Kohr", "position": "CDM" },
+        { "name": "Stefan Bell", "position": "CB" },
+        { "name": "Stefan Posch", "position": "CB" },
+        { "name": "Phillip Tietz", "position": "ST" }
+      ]
+    },
+    {
+      "club": "FC Augsburg",
+      "coach": "Manuel Baum",
+      "players": [
+        { "name": "Jeffrey Gouweleeuw", "position": "CB" },
+        { "name": "Finn Dahmen", "position": "GK" },
+        { "name": "Kristijan Jakić", "position": "CDM" },
+        { "name": "Fabian Rieder", "position": "CAM" },
+        { "name": "Michael Gregoritsch", "position": "ST" },
+        { "name": "Mert Kömür", "position": "CAM" }
+      ]
+    },
+    {
+      "club": "Hamburger SV",
+      "coach": "Merlin Polzin",
+      "players": [
+        { "name": "Nicolai Remberg", "position": "CDM" },
+        { "name": "Daniel Heuer Fernandes", "position": "GK" },
+        { "name": "Miro Muheim", "position": "LB" },
+        { "name": "Yussuf Poulsen", "position": "ST" },
+        { "name": "Jordan Torunarigha", "position": "CB" },
+        { "name": "Fábio Vieira", "position": "CAM" }
+      ]
+    },
+    {
+      "club": "1. FC Köln",
+      "coach": "René Wagner",
+      "players": [
+        { "name": "Marvin Schwäbe", "position": "GK" },
+        { "name": "Timo Hübers", "position": "CB" },
+        { "name": "Ellyes Skhiri", "position": "CDM" },
+        { "name": "Tom Krauß", "position": "CM" },
+        { "name": "Borna Sosa", "position": "LB" },
+        { "name": "Ron-Robert Zieler", "position": "GK" }
+      ]
+    },
+    {
+      "club": "TSG Hoffenheim",
+      "coach": "Christian Ilzer",
+      "players": [
+        { "name": "Oliver Baumann", "position": "GK" },
+        { "name": "Andrej Kramarić", "position": "CAM" },
+        { "name": "Alexander Prass", "position": "LB" },
+        { "name": "Adam Hložek", "position": "ST" },
+        { "name": "Tim Lemperle", "position": "ST" },
+        { "name": "Fisnik Asllani", "position": "ST" }
+      ]
+    },
+    {
+      "club": "1. FC Union Berlin",
+      "coach": "Jess Thorup",
+      "players": [
+        { "name": "Christopher Trimmel", "position": "RB" },
+        { "name": "Rani Khedira", "position": "CDM" },
+        { "name": "Frederik Rønnow", "position": "GK" },
+        { "name": "Felix Uduokhai", "position": "CB" },
+        { "name": "Tom Rothe", "position": "LB" },
+        { "name": "Tim Skarke", "position": "RW" }
+      ]
+    },
+    {
+      "club": "Borussia Mönchengladbach",
+      "coach": "Alexander Blessin",
+      "players": [
+        { "name": "Tim Kleindienst", "position": "ST" },
+        { "name": "Kevin Stöger", "position": "CAM" },
+        { "name": "Ko Itakura", "position": "CB" },
+        { "name": "Florian Neuhaus", "position": "CM" },
+        { "name": "Robin Hack", "position": "LW" },
+        { "name": "Moritz Nicolas", "position": "GK" }
+      ]
+    },
+    {
+      "club": "FC Schalke 04",
+      "coach": "Miron Muslic",
+      "players": [
+        { "name": "Kenan Karaman", "position": "CAM" },
+        { "name": "Edin Džeko", "position": "ST" },
+        { "name": "Robin Gosens", "position": "LB" },
+        { "name": "Loris Karius", "position": "GK" },
+        { "name": "Ron Schallenberg", "position": "CDM" },
+        { "name": "Maximilian Wöber", "position": "CB" }
+      ]
+    },
+    {
+      "club": "SC Paderborn 07",
+      "coach": "Ralf Kettemann",
+      "players": [
+        { "name": "Felix Götze", "position": "CB" },
+        { "name": "Raphael Obermair", "position": "RB" },
+        { "name": "Marvin Pieringer", "position": "ST" },
+        { "name": "Steffen Tigges", "position": "ST" },
+        { "name": "Sven Michel", "position": "ST" },
+        { "name": "Markus Schubert", "position": "GK" }
+      ]
+    },
+    {
+      "club": "SV 07 Elversberg",
+      "coach": "Vincent Wagner",
+      "players": [
+        { "name": "Nicolas Kristof", "position": "GK" },
+        { "name": "Luca Schnellbacher", "position": "ST" },
+        { "name": "Jan Gyamerah", "position": "RB" },
+        { "name": "Luca Pfeiffer", "position": "ST" },
+        { "name": "Noah Darvich", "position": "CAM" },
+        { "name": "Maurice Krattenmacher", "position": "CAM" }
+      ]
+    }
+  ]
+}
