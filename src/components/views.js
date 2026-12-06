@@ -171,22 +171,22 @@ export function renderTopbar(state) {
   const currentPlayer = players.find((p) => p.id === selectedPlayerId) || players[0];
 
   let trail = '';
-  if (activeView === 'overview') trail = 'OVERVIEW / DISCOVERY';
-  else if (activeView === 'directory') trail = 'DIRECTORY / ALL PROFILES';
-  else if (activeView === 'compare') trail = 'COMPARE / HEAD-TO-HEAD';
+  if (activeView === 'overview') trail = lang === 'de' ? 'ÜBERSICHT / SUCHE' : 'OVERVIEW / SEARCH';
+  else if (activeView === 'directory') trail = lang === 'de' ? 'VERZEICHNIS / ALLE SPIELER' : 'DIRECTORY / ALL PLAYERS';
+  else if (activeView === 'compare') trail = lang === 'de' ? 'VERGLEICH / DIREKT' : 'COMPARE / HEAD-TO-HEAD';
   else if (activeView === 'dossier') {
-    trail = currentPlayer ? `DOSSIER / ${currentPlayer.name.toUpperCase()}` : 'DOSSIER / EMPTY';
+    trail = currentPlayer
+      ? `${lang === 'de' ? 'DOSSIER' : 'DOSSIER'} / ${currentPlayer.name.toUpperCase()}`
+      : 'DOSSIER';
   }
 
   const statusText = !apiHealth?.checked
-    ? 'CHECKING API...'
+    ? (lang === 'de' ? 'VERBINDE...' : 'CONNECTING...')
     : apiHealth.mode === 'live'
-      ? apiHealth.supabaseConfigured
-        ? 'OPENROUTER + SUPABASE · LIVE'
-        : 'OPENROUTER · LIVE'
+      ? (lang === 'de' ? 'LIVE · BEREIT' : 'LIVE · READY')
       : apiHealth.apiReachable
-        ? 'API KEYS MISSING · CONFIG REQUIRED'
-        : 'API UNREACHABLE · CHECK VERCEL';
+        ? (lang === 'de' ? 'KONFIGURATION FEHLT' : 'CONFIG REQUIRED')
+        : (lang === 'de' ? 'SERVER NICHT ERREICHBAR' : 'SERVICE OFFLINE');
 
   const statusPillClass =
     apiHealth?.mode === 'live'
@@ -428,21 +428,21 @@ export function renderOverview(state) {
         </div>
         ${
           loadingInitial
-            ? `<div class="panel panel-pad" style="font-family:var(--font-mono);font-size:12px;color:var(--text-muted);">${lang === 'de' ? 'Lade gespeicherte Dossiers aus Supabase...' : 'Loading indexed dossiers from Supabase...'}</div>`
+            ? `<div class="panel panel-pad" style="font-family:var(--font-mono);font-size:12px;color:var(--text-muted);">${lang === 'de' ? 'Lade gespeicherte Reports...' : 'Loading saved reports...'}</div>`
             : players.length
               ? `<div class="player-grid" style="grid-template-columns:1fr;">${players.slice(0, 4).map((p) => renderPlayerCard(p, lang)).join('')}</div>`
               : `
             <div class="panel panel-pad" style="padding:32px 22px;text-align:center;">
-              <div class="mono-label" style="color:var(--accent-emerald);margin-bottom:8px;">${lang === 'de' ? 'DATENBANK BEREIT · 0 PROFILIERTE SPIELER' : 'DATABASE READY · 0 PROFILED PLAYERS'}</div>
+              <div class="mono-label" style="color:var(--accent-emerald);margin-bottom:8px;">${lang === 'de' ? 'BEREIT · NOCH KEINE SPIELER ANALYSIERT' : 'READY · NO PLAYERS ANALYZED YET'}</div>
               <p style="font-size:13px;color:var(--text-secondary);max-width:440px;margin:0 auto 16px;">
                 ${
                   lang === 'de'
-                    ? 'Alle Beispiel-Profile wurden entfernt. Starte oben deinen ersten Live-Scan — echte YouTube- & Presse-Quellen werden automatisch analysiert und in Supabase gespeichert.'
-                    : 'All sample profiles have been cleared. Run your first live scan above — real YouTube & press sources will be synthesized and stored in Supabase.'
+                    ? 'Gib oben einen Spielernamen ein, um das erste Charakter-Dossier mit echten YouTube-Interviews und Presse-Belegen zu erstellen.'
+                    : 'Enter a player name above to generate your first character dossier backed by real YouTube interviews and press sources.'
                 }
               </p>
               <button class="btn btn-primary" data-action="quick-scan" data-name="Kevin Behrens">
-                ${lang === 'de' ? 'Ersten Live-Scan testen: Kevin Behrens ↗' : 'Run First Live Scan: Kevin Behrens ↗'}
+                ${lang === 'de' ? 'Erste Analyse starten: Kevin Behrens ↗' : 'Start First Analysis: Kevin Behrens ↗'}
               </button>
             </div>
           `
@@ -606,7 +606,7 @@ export function renderDossier(state) {
       <div class="panel panel-pad" style="text-align:center;padding:48px 24px;">
         <div class="mono-label" style="margin-bottom:8px;">${lang === 'de' ? 'KEIN DOSSIER AUSGEWÄHLT' : 'NO DOSSIER SELECTED'}</div>
         <p style="font-size:13.5px;color:var(--text-secondary);margin-bottom:18px;">
-          ${lang === 'de' ? 'Scanne zuerst einen Spieler über Discovery, um ein vollständiges Verhaltens-Dossier zu erstellen.' : 'Run a player discovery scan first to generate a full evidence-backed behavioral dossier.'}
+          ${lang === 'de' ? 'Analysiere zuerst einen Spieler über die Suche, um ein vollständiges Charakter-Dossier zu erstellen.' : 'Analyze a player via Search first to generate a full character dossier.'}
         </p>
         <button class="btn btn-primary" data-action="nav" data-view="overview">
           ${lang === 'de' ? 'Zur Spielersuche ↗' : 'Go to Player Discovery ↗'}
@@ -1023,7 +1023,7 @@ export function renderDossier(state) {
           <span style="display:flex;align-items:center;gap:10px;">
             <span class="mono-label" style="color:var(--accent-emerald)">${dossierUi.showRegistry ? '▾' : '▸'}</span>
             <span class="mono-label" style="color:var(--text-primary)">
-              ${lang === 'de' ? 'VOLLSTÄNDIGES QUELLEN-REGISTER' : 'VERIFIED SOURCE REGISTRY'} · ${registry.length} ${lang === 'de' ? 'ANALYSIERTE QUELLEN' : 'ANALYZED SOURCES'} (${recent12m} &lt;12M)
+              ${lang === 'de' ? 'ALLE GEPRÜFTEN QUELLEN' : 'ALL VERIFIED SOURCES'} (${registry.length}${recent12m ? ` · ${recent12m} <12M` : ''})
             </span>
           </span>
           <span class="mono-label">${dossierUi.showRegistry ? (lang === 'de' ? 'EINKLAPPEN' : 'COLLAPSE') : (lang === 'de' ? 'ALLE PRÜFEN' : 'INSPECT ALL')}</span>
@@ -1064,10 +1064,10 @@ export function renderCompare(state) {
       <div class="panel panel-pad" style="text-align:center;padding:48px 24px;">
         <div class="mono-label" style="margin-bottom:8px;">${lang === 'de' ? 'MINDESTENS 2 SPIELER ERFORDERLICH' : 'AT LEAST 2 PROFILED PLAYERS REQUIRED'}</div>
         <p style="font-size:13.5px;color:var(--text-secondary);margin-bottom:18px;">
-          ${lang === 'de' ? 'Scanne mindestens zwei Spieler über Discovery, um ihre Charakterprofile direkt gegenüberzustellen.' : 'Scan at least two players via Discovery to compare their character fingerprints side-by-side.'}
+          ${lang === 'de' ? 'Analysiere mindestens zwei Spieler, um ihre Charakterprofile direkt gegenüberzustellen.' : 'Analyze at least two players to compare their character profiles side by side.'}
         </p>
         <button class="btn btn-primary" data-action="nav" data-view="overview">
-          ${lang === 'de' ? 'Spieler scannen ↗' : 'Scan Players ↗'}
+          ${lang === 'de' ? 'Spieler analysieren ↗' : 'Analyze Players ↗'}
         </button>
       </div>
     `;

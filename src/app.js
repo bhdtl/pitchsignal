@@ -141,14 +141,14 @@ async function runDiscoveryScan(rawName, forceRefresh = false) {
       if (res.data.cached) {
         showToast(
           state.lang === 'de'
-            ? `Aus Supabase-Cache geladen (${dossier.name}) · 0 API-Credits verbraucht.`
-            : `Loaded fresh dossier from Supabase cache (${dossier.name}) · 0 API credits used.`
+            ? `Gespeichertes Dossier geladen (${dossier.name}).`
+            : `Loaded saved dossier (${dossier.name}).`
         );
       } else {
         showToast(
           state.lang === 'de'
-            ? `Live-Scan abgeschlossen: ${res.data.discoveredCount || dossier.evidence.length} echte Interview-Quellen analysiert.`
-            : `Live scan complete: ${res.data.discoveredCount || dossier.evidence.length} verified interview sources analyzed.`
+            ? `Analyse abgeschlossen: ${res.data.discoveredCount || dossier.evidence.length} Quellen ausgewertet.`
+            : `Analysis complete: ${res.data.discoveredCount || dossier.evidence.length} sources reviewed.`
         );
       }
       return;
@@ -194,8 +194,8 @@ async function syncPlayerDelta(playerId) {
       upsertPlayerInState(res.data.dossier);
       showToast(
         state.lang === 'de'
-          ? `Delta-Sync: ${res.data.newSourcesCount} neue Quelle(n) indexiert & eingerechnet.`
-          : `Delta sync: ${res.data.newSourcesCount} new source(s) indexed and merged.`
+          ? `Aktualisiert: ${res.data.newSourcesCount} neue Quelle(n) zum Report hinzugefügt.`
+          : `Updated: ${res.data.newSourcesCount} new source(s) added to the report.`
       );
     } else {
       player.freshness = 'fresh';
@@ -484,8 +484,8 @@ document.addEventListener('submit', async (e) => {
 
     showToast(
       state.lang === 'de'
-        ? 'Quelle wird extrahiert & mit OpenRouter ausgewertet...'
-        : 'Extracting transcript & analyzing source via OpenRouter...'
+        ? 'Quelle wird ausgelesen und analysiert...'
+        : 'Reading and analyzing source...'
     );
     try {
       const res = await addCustomSourceLive({
