@@ -303,6 +303,14 @@ export function renderOverview(state) {
   const totalSrc = players.reduce((acc, p) => acc + totalSources(p), 0);
   const scanSteps = t(lang, 'overview.scanSteps');
 
+  const uniqueAlerts = [];
+  const seenAlertPlayers = new Set();
+  for (const a of alerts) {
+    if (seenAlertPlayers.has(a.playerId)) continue;
+    seenAlertPlayers.add(a.playerId);
+    uniqueAlerts.push(a);
+  }
+
   const confScoreMap = { high: 92, moderate: 72, low: 45 };
   const avgConfidence = players.length
     ? `${Math.round(players.reduce((acc, p) => acc + (confScoreMap[p.confidence] || 70), 0) / players.length)}%`
@@ -396,7 +404,7 @@ export function renderOverview(state) {
         <div class="mono-label">${esc(t(lang, 'overview.statSources'))}</div>
       </div>
       <div class="stat-cell">
-        <div class="stat-value" style="color:var(--accent-canary)">${alerts.length}</div>
+        <div class="stat-value" style="color:var(--accent-canary)">${uniqueAlerts.length}</div>
         <div class="mono-label">${esc(t(lang, 'overview.statAlerts'))}</div>
       </div>
       <div class="stat-cell">
@@ -450,10 +458,10 @@ export function renderOverview(state) {
         </div>
         <div class="panel">
           ${
-            alerts.length
+            uniqueAlerts.length
               ? `
             <div class="alert-list">
-              ${alerts
+              ${uniqueAlerts
                 .map(
                   (a) => `
                 <div class="alert-item" data-action="open-player" data-id="${esc(a.playerId)}">
@@ -476,8 +484,8 @@ export function renderOverview(state) {
               <p style="font-size:12.5px;color:var(--text-muted);">
                 ${
                   lang === 'de'
-                    ? 'Noch keine Watchlist-Signale. Sobald du Spieler scannst oder ein Delta-Sync neue Interviews findet, erscheinen Alerts hier.'
-                    : 'No watchlist alerts yet. Once you scan players or a Delta Sync detects new interviews, signals will appear here.'
+                    ? 'Noch keine Aktivitäten. Sobald du Spieler aktualisierst oder Risiko-Signale erkannt werden, erscheinen sie hier.'
+                    : 'No activity yet. Once players are updated or risk signals are detected, they will appear here.'
                 }
               </p>
             </div>

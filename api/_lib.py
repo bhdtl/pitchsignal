@@ -1629,23 +1629,32 @@ class SupabaseStore:
         if not self.configured:
             return []
         st, rows = http_json_request(
-            f"{self.url}/rest/v1/watchlist_alerts?select=*&order=created_at.desc&limit=10",
+            f"{self.url}/rest/v1/watchlist_alerts?select=*&order=created_at.desc&limit=25",
             headers=self._headers(),
         )
         if st != 200 or not isinstance(rows, list):
             return []
         alerts = []
+        seen_players = set()
         for r in rows:
+            pid = r["player_id"]
+            if pid in seen_players:
+                continue
+            seen_players.add(pid)
             _, rel = format_relative_time(r.get("created_at"))
+            raw_source = r.get("source_label", "UPDATE")
+            clean_source = "UPDATE" if raw_source == "DELTA SYNC" else ("REPORT" if raw_source == "NEW SCAN" else raw_source)
             alerts.append({
                 "id": str(r["id"]),
-                "playerId": r["player_id"],
+                "playerId": pid,
                 "playerName": r["player_name"],
                 "severity": r.get("severity", "low"),
                 "timeAgo": rel,
-                "source": r.get("source_label", "DELTA SYNC"),
+                "source": clean_source,
                 "text": r.get("message") or {"en": "", "de": ""},
             })
+            if len(alerts) >= 8:
+                break
         return alerts
 
     def create_alert(self, player_id: str, player_name: str, severity: str, source_label: str, message: dict):

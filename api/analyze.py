@@ -83,10 +83,10 @@ class handler(BaseHTTPRequestHandler):
                     dossier["id"],
                     dossier["name"],
                     "high",
-                    "NEW SCAN",
+                    "REPORT",
                     {
-                        "en": f"Initial behavioral scan flagged elevated media/volatility risk ({dossier['traits']['volatility']}/100).",
-                        "de": f"Erst-Scan meldet erhöhtes Medien-/Impulsivitätsrisiko ({dossier['traits']['volatility']}/100).",
+                        "en": f"Elevated media & impulsivity risk flagged ({dossier['traits']['volatility']}/100).",
+                        "de": f"Erhöhtes Medien- und Impulsivitätsrisiko erkannt ({dossier['traits']['volatility']}/100).",
                     },
                 )
 

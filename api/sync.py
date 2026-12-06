@@ -87,10 +87,10 @@ class handler(BaseHTTPRequestHandler):
                     dossier["id"],
                     dossier["name"],
                     dossier["riskLevel"],
-                    "DELTA SYNC",
+                    "UPDATE",
                     {
-                        "en": f"Delta check indexed {len(new_sources)} new source(s) and updated the behavioral dossier.",
-                        "de": f"Delta-Sync hat {len(new_sources)} neue Quelle(n) indexiert und das Dossier aktualisiert.",
+                        "en": f"Added {len(new_sources)} new source(s) and updated the scouting report.",
+                        "de": f"{len(new_sources)} neue Quellen ergänzt und den Report aktualisiert.",
                     },
                 )
 
