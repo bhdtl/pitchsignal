@@ -64,22 +64,21 @@ function getLeadership(player) {
   const age = Number(player.age ?? 25);
 
   const norm = (v, floor, ceil) => Math.max(0, Math.min(100, ((v - floor) / (ceil - floor)) * 100));
-  const vocalAuth = norm(cou, 66, 96) * 0.5 + norm(dir, 66, 92) * 0.5;
-  const accS = norm(acc, 60, 96);
-  const colS = norm(team, 64, 96) * 0.65 + norm(weRatio, 15, 65) * 0.35;
-  const criS = norm(lossComp, 46, 92) * 0.6 + norm(comp, 56, 95) * 0.4;
+  const vocalAuth = norm(cou, 50, 96) * 0.6 + norm(dir, 52, 92) * 0.4;
+  const accS = norm(acc, 48, 96);
+  const colS = norm(team, 50, 96) * 0.72 + norm(weRatio, 10, 68) * 0.28;
+  const criS = norm(lossComp, 38, 92) * 0.6 + norm(comp, 46, 95) * 0.4;
 
-  let raw = vocalAuth * 0.32 + accS * 0.3 + colS * 0.22 + criS * 0.16;
+  let raw = accS * 0.3 + vocalAuth * 0.26 + colS * 0.24 + criS * 0.2;
   if (vol > 48) {
-    raw -= acc >= 82 && team >= 80 ? Math.min(8, (vol - 48) * 0.16) : Math.min(24, (vol - 48) * 0.5);
+    raw -= acc >= 82 && team >= 80 ? Math.min(7, (vol - 48) * 0.14) : Math.min(24, (vol - 48) * 0.48);
   }
-  if (dir < 75) raw -= (75 - dir) * 0.6;
-  if (med < 55) raw -= Math.min(10, (55 - med) * 0.35);
-  if (age < 24) raw -= (24 - age) * 2.5;
-  else if (age >= 29) raw += Math.min(4, (age - 28) * 0.7);
+  if (med < 55) raw -= Math.min(10, (55 - med) * 0.32);
+  if (age < 23) raw -= (23 - age) * 1.8;
+  else if (age >= 29) raw += Math.min(3.5, (age - 28) * 0.65);
 
-  const score = Math.max(22, Math.min(95, Math.round(raw)));
-  const tier = score >= 80 ? 'captain' : score >= 66 ? 'core' : score >= 52 ? 'emerging' : 'individual';
+  const score = Math.max(25, Math.min(94, Math.round(raw)));
+  const tier = score >= 86 ? 'captain' : score >= 70 ? 'core' : score >= 56 ? 'emerging' : 'individual';
   const labels = {
     captain: { en: 'CAPTAIN MATERIAL', de: 'KAPITÄNS-KALIBER' },
     core: { en: 'LEADERSHIP CORE', de: 'FÜHRUNGSACHSE' },

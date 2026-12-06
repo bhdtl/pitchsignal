@@ -1002,48 +1002,44 @@ def compute_leadership_profile(
     def norm(val: float, floor: float, ceil: float) -> float:
         return max(0.0, min(100.0, (val - floor) / (ceil - floor) * 100.0))
 
-    vocal_auth = norm(courage, 66.0, 96.0) * 0.50 + norm(directness, 66.0, 92.0) * 0.50
-    accountability_s = norm(accountability, 60.0, 96.0)
-    collective_s = norm(team, 64.0, 96.0) * 0.65 + norm(we_ratio, 15.0, 65.0) * 0.35
-    crisis_s = norm(loss_comp, 46.0, 92.0) * 0.60 + norm(composure, 56.0, 95.0) * 0.40
+    vocal_auth = norm(courage, 50.0, 96.0) * 0.60 + norm(directness, 52.0, 92.0) * 0.40
+    accountability_s = norm(accountability, 48.0, 96.0)
+    collective_s = norm(team, 50.0, 96.0) * 0.72 + norm(we_ratio, 10.0, 68.0) * 0.28
+    crisis_s = norm(loss_comp, 38.0, 92.0) * 0.60 + norm(composure, 46.0, 95.0) * 0.40
 
     raw_score = (
-        vocal_auth * 0.32
-        + accountability_s * 0.30
-        + collective_s * 0.22
-        + crisis_s * 0.16
+        accountability_s * 0.30
+        + vocal_auth * 0.26
+        + collective_s * 0.24
+        + crisis_s * 0.20
     )
 
     # Smart volatility penalty: accountable, team-first fiery leaders (e.g. Kimmich) get a light cut;
     # low-accountability / ego-driven hotheads lose heavily.
     if volatility > 48.0:
         if accountability >= 82.0 and team >= 80.0:
-            raw_score -= min(8.0, (volatility - 48.0) * 0.16)
+            raw_score -= min(7.0, (volatility - 48.0) * 0.14)
         else:
-            raw_score -= min(24.0, (volatility - 48.0) * 0.50)
-
-    # Quiet pros with low directness rarely command a dressing room vocally
-    if directness < 75.0:
-        raw_score -= (75.0 - directness) * 0.60
+            raw_score -= min(24.0, (volatility - 48.0) * 0.48)
 
     if media < 55.0:
-        raw_score -= min(10.0, (55.0 - media) * 0.35)
+        raw_score -= min(10.0, (55.0 - media) * 0.32)
 
-    # Dressing-room seniority & experience curve
-    if player_age < 24.0:
-        raw_score -= (24.0 - player_age) * 2.5
+    # Gentle dressing-room seniority curve
+    if player_age < 23.0:
+        raw_score -= (23.0 - player_age) * 1.8
     elif player_age >= 29.0:
-        raw_score += min(4.0, (player_age - 28.0) * 0.7)
+        raw_score += min(3.5, (player_age - 28.0) * 0.65)
 
-    score = max(22, min(95, int(round(raw_score))))
+    score = max(25, min(94, int(round(raw_score))))
 
-    if score >= 80:
+    if score >= 86:
         tier = "captain"
         label = {"en": "CAPTAIN MATERIAL", "de": "KAPITÄNS-KALIBER"}
-    elif score >= 66:
+    elif score >= 70:
         tier = "core"
         label = {"en": "LEADERSHIP CORE", "de": "FÜHRUNGSACHSE"}
-    elif score >= 52:
+    elif score >= 56:
         tier = "emerging"
         label = {"en": "EMERGING VOICE", "de": "WACHSENDE STIMME"}
     else:
