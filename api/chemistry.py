@@ -71,7 +71,14 @@ def compute_pairwise_chemistry(candidate: dict, teammate: dict) -> dict:
     }
 
 
-def compute_chemistry_scores(candidate: dict, coach: dict | None, squad: list[dict], media_pressure: str, target_role: str) -> dict:
+def compute_chemistry_scores(
+    candidate: dict,
+    coach: dict | None,
+    squad: list[dict],
+    media_pressure: str,
+    target_role: str,
+    type_pair_bonus: int = 0,
+) -> dict:
     """Deterministic, reproducible Chemistry Engine scoring (0-100) across Coach, Squad, and Club Environment."""
     t = candidate.get("traits") or {}
     courage = clamp_score(t.get("courage"), 65)
@@ -118,6 +125,7 @@ def compute_chemistry_scores(candidate: dict, coach: dict | None, squad: list[di
         if age <= 23 and c_dev >= 75:
             coach_fit += 6.0
 
+        coach_fit += float(type_pair_bonus or 0)
         coach_fit = clamp_score(coach_fit, 72)
     else:
         coach_fit = clamp_score(round(acc * 0.35 + team * 0.35 + comp * 0.30), 72)
@@ -188,49 +196,48 @@ def compute_chemistry_scores(candidate: dict, coach: dict | None, squad: list[di
     }
 
 
-CHEMISTRY_SYSTEM_PROMPT = """You are PitchSignal, an elite football sporting-director advisor specializing in transfer chemistry, head-coach compatibility, and dressing-room balance.
-You receive real behavioral dossiers for a Transfer Candidate, Target Club, an optional Head Coach, an optional Core Squad Axis (existing teammates), Club Media Pressure, Target Role, and pre-calculated Fit Scores.
+CHEMISTRY_SYSTEM_PROMPT = """You are PitchSignal, a senior behavioral & dressing-room psychology advisor for football sporting directors.
+You analyze ONLY psychological, communicative, leadership, and dressing-room chemistry — NEVER on-pitch tactics.
 
-STRICT RULES:
-1. DECISIVE & CONSISTENT: Give a crystal-clear, unvarnished sporting-director assessment. Explicitly name the candidate, the coach, the target club, and the squad teammates. Stay strictly consistent with `calculatedScores` and `pitchSignalTypePairing.pairingVerdict` so the written verdict NEVER contradicts the displayed fit score or type pairing. Never write generic HR platitudes!
-2. HUMAN EXECUTIVE VOICE: Write short, sharp, direct sentences like a senior Bundesliga or Premier League sporting director. NEVER use semicolons (;) or em-dashes (—) anywhere. Always use clean periods (.).
-3. DEEP STRUCTURE:
-   - `verdict`: Clear overall transfer fit recommendation (Does this player fit this club, coach, and squad? Yes / Conditional / High Risk and why).
-   - `coachAnalysis`: Deep breakdown of HOW the candidate's personality & crisis behavior interact with this specific head coach's leadership style, player protection, and tactical rigor.
-   - `squadAnalysis`: Deep breakdown of HOW the candidate's character changes the dressing room alongside the selected teammates (leadership gaps filled, harmony vs ego/volatility clash).
-   - `stressTests`: 3 realistic football season stress tests (1. Bench / Substitution reaction, 2. Losing streak & media pressure, 3. Dressing-room hierarchy) with honest rating ("stable" | "watch" | "critical").
-4. BILINGUAL OUTPUT: Provide all narrative fields in BOTH English ("en") and German ("de").
-5. VALID JSON ONLY matching this exact schema:
+STRICT SUBSTANCE & EVIDENCE RULES:
+1. ZERO TACTICAL FLUFF: NEVER write about formations, passing combinations, wing play, crossing, target-man link-up, defensive transitions, or technical football skills. Every single sentence MUST be grounded in mental profile, communication style, crisis behavior, accountability, ego dynamics, leadership hierarchy, or media pressure.
+2. COLLECTIVE DRESSING-ROOM DYNAMICS (DO NOT LIST EVERY PLAYER): In `squadAnalysis`, analyze the COLLECTIVE psychological balance of the dressing room (existing leadership weight, emotional temperature, maturity, ego distribution) and how adding this candidate shifts that collective equilibrium. NEVER walk through every player in the squad one by one like a roll call. Mention a specific teammate by name ONLY when they form a genuine psychological counterpart or a genuine behavioral friction pole (e.g. a vocal CMD taking pressure off a quiet PRO, or a high-ego/high-volatility clash).
+3. NO FAKE POSITIONAL DRAMA: NEVER invent a "positional conflict" just because two players play the same role or share minutes. Competition for minutes is ONLY a behavioral risk if at least one player's verified traits (elevated volatility, lower teamOrientation, high ego/directness, or documented impatience) actually indicate friction when benched. If the traits show high professionalism and low volatility, state honestly that internal competition carries low psychological risk.
+4. EVIDENCE-BACKED & CONCRETE: Ground claims in real behavioral signals from the dossiers (exact crisis composure after defeats, public player protection, communication markers, verified interview themes/quotes, leadership vs. volatility balance). Avoid vague HR platitudes.
+5. 100% SCORE & VERDICT CONSISTENCY: Stay strictly aligned with `calculatedScores.overallFit`, `calculatedScores.coachFit`, `calculatedScores.squadFit`, and `pitchSignalTypePairing.pairingVerdict`. Never quote a different score number than `calculatedScores.overallFit`, and never contradict the displayed fit verdict.
+6. HUMAN EXECUTIVE VOICE: Write short, sharp, direct sentences like an experienced Bundesliga or Premier League sporting director. NEVER use semicolons (;) or em-dashes (—) anywhere. Always use clean periods (.).
+7. BILINGUAL OUTPUT: Provide all narrative fields in BOTH English ("en") and German ("de").
+8. VALID JSON ONLY matching this exact schema:
 
 {
   "verdict": {
-    "en": "3-4 direct executive sentences stating clearly whether and why this player fits the club, coach, and squad.",
-    "de": "3-4 klare Sätze, ob und warum dieser Spieler zu Verein, Trainer und Kader passt."
+    "en": "3-4 sharp sentences on overall psychological & cultural fit with this club, coach, and dressing room. Grounded in real behavioral evidence.",
+    "de": "3-4 klare Sätze zum mentalen und kulturellen Gesamt-Fit zu Verein, Trainer und Kabine. Belegt an echten Verhaltenssignalen."
   },
   "coachAnalysis": {
-    "en": "3-4 concrete sentences evaluating Candidate x Coach chemistry (communication style, public protection, tactical demands, crisis behavior).",
-    "de": "3-4 konkrete Sätze zur Chemie zwischen Kandidat und Trainer (Führungsstil, Spielerschutz, taktischer Anspruch, Krisenverhalten)."
+    "en": "3-4 concrete sentences on Candidate x Coach psychological chemistry (how the player's mindset, self-criticism, and stress response interact with this coach's public protection, directness, and crisis composure — referencing verified interview/PK patterns).",
+    "de": "3-4 konkrete Sätze zur psychologischen Chemie zwischen Kandidat und Trainer (Zusammenspiel aus Mentalität, Selbstkritik, Krisenreaktion, öffentlichem Spielerschutz und Ansprache — verankert in echten Interview- und PK-Mustern)."
   },
   "squadAnalysis": {
-    "en": "3-4 concrete sentences evaluating Candidate x Squad chemistry (how the player complements or clashes with the selected dressing-room core).",
-    "de": "3-4 konkrete Sätze zur Kader-Chemie (wie der Spieler die bestehende Kabinen-Achse ergänzt oder wo Reibung entsteht)."
+    "en": "3-4 concrete sentences on COLLECTIVE dressing-room dynamics (what emotional/leadership equilibrium exists now, what mental role this player shifts or strengthens, and only naming individual teammates where a real behavioral counterpart or real ego/volatility tension exists).",
+    "de": "3-4 konkrete Sätze zur KOLLEKTIVEN Kabinen-Statik (welches Führungs- und Emotionsgleichgewicht aktuell herrscht, was der Zugang mental verschiebt, und einzelne Mitspieler nur dort nennen, wo ein echter charakterlicher Gegenpol oder ein echtes Ego-/Impulsivitäts-Spannungsfeld besteht)."
   },
   "synergies": {
-    "en": ["3 concrete behavioral synergies"],
-    "de": ["3 konkrete Verhaltens-Synergien"]
+    "en": ["3 concrete psychological or communicative synergies backed by the dossiers (zero tactical fluff)"],
+    "de": ["3 konkrete mentale oder kommunikative Synergien aus den Dossiers (ohne Taktik-Floskeln)"]
   },
   "frictionRisks": {
-    "en": ["2-3 concrete conflict or risk factors"],
-    "de": ["2-3 konkrete Reibungs- oder Risikofaktoren"]
+    "en": ["2-3 honest, evidence-based behavioral watchpoints or risks (only real trait-backed risks, never invented positional drama)"],
+    "de": ["2-3 ehrliche, aus den Verhaltensdaten belegte Risiken oder Beobachtungspunkte (keine erfundenen Positionskonflikte)"]
   },
   "stressTests": [
     {
       "scenarioKey": "bench" | "slump" | "hierarchy",
-      "title": { "en": "Short scenario title", "de": "Kurzer Szenario-Titel" },
+      "title": { "en": "Short psychological scenario title", "de": "Kurzer psychologischer Szenario-Titel" },
       "rating": "stable" | "watch" | "critical",
       "analysis": {
-        "en": "2-3 direct sentences on how this exact player and coach/squad react in this situation.",
-        "de": "2-3 direkte Sätze, wie genau dieser Spieler mit diesem Trainer/Kader in dieser Lage reagiert."
+        "en": "2-3 direct sentences on how this candidate, coach, and dressing room react mentally and communicatively under this specific pressure.",
+        "de": "2-3 direkte Sätze, wie Kandidat, Trainer und Kabine in dieser Drucklage mental und kommunikativ reagieren."
       }
     }
   ]
@@ -278,11 +285,25 @@ class handler(BaseHTTPRequestHandler):
                 if sp:
                     squad.append(sp)
 
-        scores = compute_chemistry_scores(candidate, coach, squad, media_pressure, target_role)
+        try:
+            type_pair_bonus = int(body.get("typePairBonus") or 0)
+        except (TypeError, ValueError):
+            type_pair_bonus = 0
+        type_pair_bonus = max(-10, min(10, type_pair_bonus))
+
+        scores = compute_chemistry_scores(
+            candidate,
+            coach,
+            squad,
+            media_pressure,
+            target_role,
+            type_pair_bonus=type_pair_bonus,
+        )
 
         candidate_arch = str(body.get("candidateArchetypeCode") or "").strip()
         coach_arch = str(body.get("coachArchetypeCode") or "").strip()
         type_pairing_verdict = str(body.get("typePairingVerdict") or "").strip()
+        squad_mix_summary = str(body.get("squadTypeMixSummary") or "").strip()
 
         context_payload = {
             "targetClub": club_name or (coach.get("club") if coach else "Custom Club Simulation"),
@@ -298,18 +319,26 @@ class handler(BaseHTTPRequestHandler):
             "calculatedScores": scores,
             "candidate": {
                 "name": candidate.get("name"),
-                "position": candidate.get("position"),
-                "club": candidate.get("club"),
                 "age": candidate.get("age"),
-                "archetype": (candidate.get("archetype") or {}).get("en"),
                 "riskLevel": candidate.get("riskLevel"),
                 "leadership": candidate.get("leadership"),
                 "traits": candidate.get("traits"),
+                "lexicon": {
+                    "weRatio": (candidate.get("lexicon") or {}).get("weRatio"),
+                    "directnessIndex": (candidate.get("lexicon") or {}).get("directnessIndex"),
+                    "markers": ((candidate.get("lexicon") or {}).get("markers") or {}).get("en"),
+                },
                 "contextEmotionality": candidate.get("contextEmotionality"),
                 "executiveSummary": (candidate.get("executiveSummary") or {}).get("en"),
+                "greenFlags": (candidate.get("greenFlags") or {}).get("en"),
                 "redFlags": (candidate.get("redFlags") or {}).get("en"),
-                "sampleQuotes": [
-                    {"outlet": e.get("outlet"), "context": e.get("context"), "quote": (e.get("quoteOriginal") or "")[:220]}
+                "verifiedInterviewSignals": [
+                    {
+                        "outlet": e.get("outlet"),
+                        "context": e.get("context"),
+                        "quote": (e.get("quoteOriginal") or "")[:200],
+                        "signal": (e.get("signalNote") or {}).get("en", ""),
+                    }
                     for e in (candidate.get("evidence") or [])[:4]
                 ],
             },
@@ -317,29 +346,40 @@ class handler(BaseHTTPRequestHandler):
                 {
                     "name": coach.get("name"),
                     "club": coach.get("club"),
-                    "archetype": (coach.get("archetype") or {}).get("en"),
                     "dimensions": coach.get("dimensions"),
+                    "contextBehavior": coach.get("contextBehavior"),
+                    "communicationMarkers": (coach.get("communicationMarkers") or {}).get("en"),
                     "executiveSummary": (coach.get("executiveSummary") or {}).get("en"),
                     "idealPlayerProfile": (coach.get("idealPlayerProfile") or {}).get("en"),
                     "frictionTriggers": (coach.get("frictionTriggers") or {}).get("en"),
-                    "sampleQuotes": [
-                        {"outlet": e.get("outlet"), "context": e.get("context"), "quote": (e.get("quoteOriginal") or "")[:200]}
+                    "verifiedPressSignals": [
+                        {
+                            "outlet": e.get("outlet"),
+                            "context": e.get("context"),
+                            "quote": (e.get("quoteOriginal") or "")[:200],
+                            "signal": (e.get("signalNote") or {}).get("en", ""),
+                        }
                         for e in (coach.get("evidence") or [])[:3]
                     ],
                 }
                 if coach
                 else None
             ),
-            "coreSquadAxis": [
-                {
-                    "name": sp.get("name"),
-                    "position": sp.get("position"),
-                    "archetype": (sp.get("archetype") or {}).get("en"),
-                    "leadership": (sp.get("leadership") or {}).get("score"),
-                    "traits": sp.get("traits"),
-                }
-                for sp in squad
-            ],
+            "collectiveDressingRoom": {
+                "storedTeammatesCount": len(squad),
+                "typeMixSummary": squad_mix_summary or None,
+                "squadImpact": scores.get("squadImpact"),
+                "notableProfiles": [
+                    {
+                        "name": sp.get("name"),
+                        "leadership": (sp.get("leadership") or {}).get("score"),
+                        "traits": sp.get("traits"),
+                        "directness": (sp.get("lexicon") or {}).get("directnessIndex"),
+                        "redFlags": (sp.get("redFlags") or {}).get("en")[:2] if isinstance((sp.get("redFlags") or {}).get("en"), list) else [],
+                    }
+                    for sp in squad
+                ],
+            },
         }
 
         raw, err = call_openrouter(

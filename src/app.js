@@ -30,9 +30,11 @@ import {
   syncPlayerLive,
 } from './services/api.js';
 import {
+  analyzeSquadArchetypeMix,
   classifyCoachArchetype,
   classifyPlayerArchetype,
   getPlayerCoachTypeMatch,
+  getTypePairBonus,
 } from './services/archetypes.js';
 import {
   computeLiveChemistry,
@@ -335,6 +337,13 @@ async function runChemistryBrief() {
     const typePairing = coachArch
       ? getPlayerCoachTypeMatch(candArch.primary.code, coachArch.primary.code, 'en', liveChem?.coachFit)
       : null;
+    const typePairBonus = coachArch
+      ? getTypePairBonus(candArch.primary.code, coachArch.primary.code)
+      : 0;
+    const squadMix = analyzeSquadArchetypeMix(squad, candidate, 'en');
+    const squadTypeMixSummary = squadMix.entries
+      .map((e) => `${e.count}x ${e.arch.code} (${e.arch.name.en})`)
+      .join(', ');
     const res = await generateChemistryBriefLive({
       candidateId: candidate.id,
       clubName: activeClub?.name || '',
@@ -345,6 +354,8 @@ async function runChemistryBrief() {
       candidateArchetypeCode: `${candArch.primary.code} (${candArch.primary.name.en})`,
       coachArchetypeCode: coachArch ? `${coachArch.primary.code} (${coachArch.primary.name.en})` : '',
       typePairingVerdict: typePairing ? `${typePairing.level.toUpperCase()} (${typePairing.label})` : '',
+      typePairBonus,
+      squadTypeMixSummary,
       candidatePayload: candidate,
       coachPayload: coach,
       squadPayload: squad,
