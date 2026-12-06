@@ -8,7 +8,7 @@ async function apiRequest(path, options = {}) {
   try {
     data = text ? JSON.parse(text) : {};
   } catch (_) {
-    data = { error: text.slice(0, 200) };
+    data = { error: text.slice(0, 260) || `HTTP ${res.status}` };
   }
   return { ok: res.ok, status: res.status, data };
 }
@@ -17,16 +17,35 @@ export async function fetchApiHealth() {
   try {
     const res = await apiRequest('/api/health', { method: 'GET' });
     if (res.ok && res.data && typeof res.data.mode === 'string') {
-      return res.data;
+      return {
+        checked: true,
+        apiReachable: true,
+        status: res.status,
+        ...res.data,
+      };
     }
-  } catch (_) {}
-  return {
-    ok: false,
-    mode: 'prototype',
-    openrouterConfigured: false,
-    tavilyConfigured: false,
-    supabaseConfigured: false,
-  };
+    return {
+      checked: true,
+      apiReachable: false,
+      status: res.status,
+      error: res.data?.error || `HTTP ${res.status}`,
+      mode: 'offline',
+      openrouterConfigured: false,
+      tavilyConfigured: false,
+      supabaseConfigured: false,
+    };
+  } catch (err) {
+    return {
+      checked: true,
+      apiReachable: false,
+      status: 0,
+      error: err.message,
+      mode: 'offline',
+      openrouterConfigured: false,
+      tavilyConfigured: false,
+      supabaseConfigured: false,
+    };
+  }
 }
 
 export async function fetchPersistedPlayers() {

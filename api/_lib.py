@@ -15,6 +15,90 @@ FALLBACK_OPENROUTER_MODELS = [
 ]
 FRESHNESS_STALE_DAYS = 14
 
+EXCLUDED_PRESS_DOMAINS = [
+    "youtube.com",
+    "youtu.be",
+    "tiktok.com",
+    "facebook.com",
+    "instagram.com",
+    "x.com",
+    "twitter.com",
+    "reddit.com",
+    "wikipedia.org",
+    "transfermarkt.com",
+    "transfermarkt.de",
+    "ligainsider.de",
+    "sofascore.com",
+    "flashscore.com",
+    "fotmob.com",
+    "whoscored.com",
+    "fbref.com",
+    "worldfootball.net",
+    "soccerway.com",
+    "espn.com/soccer/player",
+]
+
+NOISE_TITLE_PATTERNS = [
+    "how to pronounce",
+    "pronunciation",
+    "highlights",
+    "skills & goals",
+    "goals & assists",
+    "skills and goals",
+    "compilation",
+    "ea fc",
+    "fc 24",
+    "fc 25",
+    "fc 26",
+    "fc 27",
+    "fifa 23",
+    "fifa 24",
+    "pack opening",
+    "career mode",
+    "welcome to",
+    "scout report",
+    "tactical analysis",
+    "player rating",
+    "spielerprofil",
+    "marktwerte",
+    "market value",
+    "transfer rumour",
+    "transfer news",
+    "gerücht",
+]
+
+INTERVIEW_SIGNAL_KEYWORDS = [
+    "interview",
+    "pressekonferenz",
+    "press conference",
+    "post-match",
+    "post match",
+    "after match",
+    "nach dem spiel",
+    "mixed zone",
+    "im gespräch",
+    "spricht über",
+    "speaks on",
+    "opens up",
+    "talks about",
+    "q&a",
+    "podcast",
+    "pk ",
+    " pk",
+    "sky",
+    "dazn",
+    "sportschau",
+    "sportstudio",
+    "chats",
+    "verabschiedet",
+    "beichte",
+    "erklärt",
+    "äußert sich",
+    "fordert",
+    "kritisiert",
+    "entschuldigt",
+]
+
 
 def slugify(name: str) -> str:
     slug = re.sub(r"[^a-z0-9]+", "-", name.strip().lower()).strip("-")
@@ -41,7 +125,6 @@ def clamp_score(value, default=50) -> int:
 
 
 def format_relative_time(iso_ts: str | None) -> tuple[str, dict]:
-    """Returns (freshness_status, {en, de}) from an ISO timestamp."""
     if not iso_ts:
         return "fresh", {"en": "just now", "de": "gerade eben"}
     try:
@@ -109,13 +192,13 @@ def http_json_request(url: str, method: str = "GET", headers: dict | None = None
         return e.code, err_json
 
 
-# ==================== YOUTUBE TRANSCRIPT EXTRACTION ====================
+# ==================== YOUTUBE HELPERS ====================
 
 def extract_youtube_id(url: str) -> str | None:
     if not url:
         return None
     patterns = [
-        r"(?:youtube\.com/watch\?v=|youtu\.be/|youtube\.com/shorts/|youtube\.com/embed/)([A-Za-z0-9_-]{11})",
+        r"(?:youtube\.com/watch\?v=|youtu\.be/|youtube\.com/embed/)([A-Za-z0-9_-]{11})",
     ]
     for pat in patterns:
         m = re.search(pat, url)
@@ -124,8 +207,29 @@ def extract_youtube_id(url: str) -> str | None:
     return None
 
 
-def fetch_youtube_transcript(video_id: str, max_chars: int = 2400) -> tuple[str, str]:
-    """Fetches YouTube transcript with timestamps. Returns (excerpt_text, first_timestamp)."""
+def parse_timestamp_to_seconds(ts: str) -> int | None:
+    if not ts:
+        return None
+    m = re.search(r"(\d{1,2}):(\d{2})", ts)
+    if not m:
+        return None
+    return int(m.group(1)) * 60 + int(m.group(2))
+
+
+def attach_youtube_timestamp(url: str, timestamp: str) -> str:
+    yt_id = extract_youtube_id(url)
+    secs = parse_timestamp_to_seconds(timestamp)
+    if not yt_id or not secs:
+        return url
+    return f"https://www.youtube.com/watch?v={yt_id}&t={secs}s"
+
+
+def extract_first_timestamp(text: str) -> str | None:
+    m = re.search(r"\[(\d{1,2}:\d{2})\]", text or "")
+    return m.group(1) if m else None
+
+
+def fetch_youtube_transcript(video_id: str, max_chars: int = 2800) -> tuple[str, str]:
     try:
         from youtube_transcript_api import YouTubeTranscriptApi
     except Exception:
@@ -133,10 +237,9 @@ def fetch_youtube_transcript(video_id: str, max_chars: int = 2400) -> tuple[str,
 
     snippets = None
     try:
-        # Support youtube-transcript-api >= 1.0 instance API
         api = YouTubeTranscriptApi()
         if hasattr(api, "fetch"):
-            fetched = api.fetch(video_id, languages=["de", "en", "es", "fr"])
+            fetched = api.fetch(video_id, languages=["de", "en", "fr", "es"])
             snippets = [
                 {"text": getattr(s, "text", ""), "start": getattr(s, "start", 0.0)}
                 for s in fetched
@@ -146,9 +249,8 @@ def fetch_youtube_transcript(video_id: str, max_chars: int = 2400) -> tuple[str,
 
     if snippets is None:
         try:
-            # Support youtube-transcript-api 0.6.x classmethod API
             if hasattr(YouTubeTranscriptApi, "get_transcript"):
-                snippets = YouTubeTranscriptApi.get_transcript(video_id, languages=["de", "en", "es", "fr"])
+                snippets = YouTubeTranscriptApi.get_transcript(video_id, languages=["de", "en", "fr", "es"])
         except Exception:
             snippets = None
 
@@ -175,9 +277,16 @@ def fetch_youtube_transcript(video_id: str, max_chars: int = 2400) -> tuple[str,
     return "\n".join(lines), first_ts
 
 
-# ==================== TAVILY MULTI-SOURCE DISCOVERY ====================
+# ==================== TAVILY HIGH-PRECISION INTERVIEW DISCOVERY ====================
 
-def tavily_search(query: str, max_results: int = 6, include_domains: list[str] | None = None, days: int | None = None) -> list[dict]:
+def tavily_search(
+    query: str,
+    max_results: int = 8,
+    include_domains: list[str] | None = None,
+    exclude_domains: list[str] | None = None,
+    include_raw_content: bool = False,
+    days: int | None = None,
+) -> list[dict]:
     api_key = os.environ.get("TAVILY_API_KEY", "").strip()
     if not api_key:
         return []
@@ -185,100 +294,196 @@ def tavily_search(query: str, max_results: int = 6, include_domains: list[str] |
     payload = {
         "api_key": api_key,
         "query": query,
-        "search_depth": "basic",
+        "search_depth": "advanced",
         "max_results": max_results,
-        "include_raw_content": False,
+        "include_raw_content": include_raw_content,
     }
     if include_domains:
         payload["include_domains"] = include_domains
+    if exclude_domains:
+        payload["exclude_domains"] = exclude_domains
     if days:
         payload["days"] = days
 
-    status, data = http_json_request("https://api.tavily.com/search", method="POST", body=payload, timeout=25)
+    status, data = http_json_request("https://api.tavily.com/search", method="POST", body=payload, timeout=30)
     if status != 200 or not isinstance(data, dict):
         return []
     return data.get("results", []) or []
 
 
+def _is_noise_item(title: str, url: str) -> bool:
+    t_low = (title or "").lower()
+    u_low = (url or "").lower()
+    if any(bad in u_low for bad in ["/shorts/", "/results?", "/discover/", "/channel/", "/@", "/playlist"]):
+        return True
+    if any(pat in t_low for pat in NOISE_TITLE_PATTERNS):
+        return True
+    return False
+
+
+def _has_interview_signal(title: str, url: str, content: str, is_youtube: bool) -> bool:
+    hay = f"{title} {url}".lower()
+    if any(kw in hay for kw in INTERVIEW_SIGNAL_KEYWORDS):
+        return True
+    if is_youtube:
+        # Accept YouTube video if we have actual spoken transcript timestamps
+        if re.search(r"\[\d{1,2}:\d{2}\]", content or ""):
+            return True
+        return False
+    # For press articles, require direct quotation marks if title/URL didn't say interview/PK
+    if any(q in (content or "") for q in ['„', '“', '"', '»']):
+        return True
+    return False
+
+
+def _extract_yt_channel(content: str) -> str:
+    m = re.search(r"##\s*Channel:\s*(.+)", content or "")
+    if m:
+        return m.group(1).strip()[:50]
+    return "YouTube"
+
+
+def _extract_posted_date(content: str, fallback_date: str) -> str:
+    m = re.search(r"Posted:\s*(\d{4}-\d{2}-\d{2})", content or "")
+    if m:
+        return m.group(1)
+    if fallback_date and len(fallback_date) >= 10:
+        return fallback_date[:10]
+    return datetime.now(timezone.utc).strftime("%Y-%m-%d")
+
+
 def discover_player_sources(player_name: str, days: int | None = None, exclude_urls: set[str] | None = None) -> list[dict]:
-    """Discovers YouTube interviews + Press interviews/incidents via Tavily and enriches YouTube captions."""
+    """Discovers ONLY high-signal YouTube interviews/PKs and press interviews with verbatim quotes."""
     exclude = {u.strip().lower() for u in (exclude_urls or set()) if u}
-    discovered = []
     seen = set(exclude)
+    last_name = player_name.strip().split()[-1].lower()
 
-    press_results = tavily_search(
-        f'"{player_name}" football interview OR "post match" OR Pressekonferenz OR Aussagen OR Kontroverse',
-        max_results=7,
-        days=days,
-    )
+    # 1. Dedicated YouTube interview & press conference discovery (advanced extracts transcripts!)
     yt_results = tavily_search(
-        f'"{player_name}" interview OR "post match" OR Pressekonferenz OR Sky OR DAZN',
-        max_results=5,
+        f'"{player_name}" interview OR Pressekonferenz OR "post match" OR "press conference" OR Sky OR DAZN',
+        max_results=8,
         include_domains=["youtube.com", "youtu.be"],
+        include_raw_content=False,
         days=days,
     )
 
-    # Process YouTube first so video interviews are prioritized
-    for item in yt_results + press_results:
+    # 2. Dedicated Press / Official Club Interview discovery (with full markdown text!)
+    press_results = tavily_search(
+        f'"{player_name}" interview OR "im Interview" OR Pressekonferenz OR "speaks on" OR "post match"',
+        max_results=8,
+        exclude_domains=EXCLUDED_PRESS_DOMAINS,
+        include_raw_content=True,
+        days=days,
+    )
+
+    verified_yt = []
+    verified_press = []
+
+    for item in yt_results:
         url = (item.get("url") or "").strip()
-        if not url:
-            continue
-        key = url.lower()
-        if key in seen:
-            continue
-        seen.add(key)
-
-        title = (item.get("title") or "Untitled Source").strip()
+        score = float(item.get("score") or 0)
+        title = (item.get("title") or "").strip()
         content = (item.get("content") or "").strip()
-        pub_date = (item.get("published_date") or "")[:10]
+
+        if not url or url.lower() in seen or score < 0.45:
+            continue
         yt_id = extract_youtube_id(url)
+        if not yt_id:
+            continue
+        if _is_noise_item(title, url):
+            continue
+        if last_name not in f"{title} {content}".lower():
+            continue
 
-        source_type = "youtube" if yt_id else ("pk" if "pressekonferenz" in title.lower() or "press conference" in title.lower() else "press")
-        timestamp_label = "ARTICLE"
-        transcript_excerpt = ""
+        # Prefer Tavily's transcript if present; enrich with youtube-transcript-api if missing
+        ts_from_tavily = extract_first_timestamp(content)
+        transcript_text = content
+        timestamp_label = ts_from_tavily or "VIDEO"
 
-        if yt_id:
-            transcript_excerpt, first_ts = fetch_youtube_transcript(yt_id, max_chars=2200)
-            timestamp_label = first_ts if transcript_excerpt else "VIDEO"
+        if not ts_from_tavily or len(content) < 400:
+            fetched_text, fetched_ts = fetch_youtube_transcript(yt_id, max_chars=2600)
+            if fetched_text:
+                transcript_text = f"{content}\n\n{fetched_text}".strip()
+                timestamp_label = fetched_ts
 
-        parsed_host = urllib.parse.urlparse(url).netloc.replace("www.", "")
-        outlet = "YouTube" if yt_id else (parsed_host or "Press")
+        if not _has_interview_signal(title, url, transcript_text, is_youtube=True):
+            continue
 
-        discovered.append({
-            "source_type": source_type,
-            "outlet": outlet,
+        seen.add(url.lower())
+        is_pk = any(k in title.lower() for k in ["pressekonferenz", "press conference", " pk", "pk "])
+        verified_yt.append({
+            "source_type": "pk" if is_pk else "youtube",
+            "outlet": _extract_yt_channel(content),
             "title": title[:180],
-            "url": url,
-            "published_date": pub_date or datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+            "url": f"https://www.youtube.com/watch?v={yt_id}",
+            "published_date": _extract_posted_date(content, item.get("published_date") or ""),
             "timestamp_label": timestamp_label,
-            "content": (transcript_excerpt or content)[:2400],
-            "has_transcript": bool(transcript_excerpt),
+            "content": transcript_text[:3200],
+            "score": round(score, 2),
         })
-
-        if len(discovered) >= 10:
+        if len(verified_yt) >= 5:
             break
 
-    return discovered
+    for item in press_results:
+        url = (item.get("url") or "").strip()
+        score = float(item.get("score") or 0)
+        title = (item.get("title") or "").strip()
+        snippet = (item.get("content") or "").strip()
+        raw_text = (item.get("raw_content") or "").strip()
+
+        if not url or url.lower() in seen or score < 0.48:
+            continue
+        if extract_youtube_id(url):
+            continue
+        if _is_noise_item(title, url):
+            continue
+
+        # Use clean excerpt of raw_content if available (captures full Q&A quotes from official club interviews!)
+        combined_text = raw_text[:3600] if len(raw_text) > len(snippet) else snippet[:2600]
+        if last_name not in f"{title} {combined_text}".lower():
+            continue
+        if not _has_interview_signal(title, url, combined_text, is_youtube=False):
+            continue
+
+        seen.add(url.lower())
+        parsed_host = urllib.parse.urlparse(url).netloc.replace("www.", "")
+        is_pk = any(k in f"{title} {url}".lower() for k in ["pressekonferenz", "press-conference", "press conference"])
+        verified_press.append({
+            "source_type": "pk" if is_pk else "press",
+            "outlet": parsed_host or "Press",
+            "title": title[:180],
+            "url": url,
+            "published_date": (item.get("published_date") or "")[:10] or datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+            "timestamp_label": "ARTICLE",
+            "content": combined_text,
+            "score": round(score, 2),
+        })
+        if len(verified_press) >= 5:
+            break
+
+    return verified_yt + verified_press
 
 
 # ==================== OPENROUTER BEHAVIORAL SYNTHESIS ====================
 
 SYSTEM_PROMPT = """You are PitchSignal, an elite football (soccer) behavioral intelligence analyst advising sporting directors and chief scouts.
-Your job is to synthesize verifiable public interviews, YouTube transcripts, and press articles into an objective, evidence-backed Communication & Character Dossier.
+Your job is to synthesize verifiable public interviews, YouTube press conferences, and direct press Q&As into an objective, evidence-backed Communication & Character Dossier.
 
-CRITICAL RULES:
-1. GROUNDING: Base EVERY quote, incident, and source ONLY on the sources provided in the user message. NEVER invent URLs, never hallucinate quotes, never fabricate incidents.
-2. NEUTRALITY: Frame observations strictly as public media & communication intelligence (not clinical psychological diagnosis).
-3. BILINGUAL OUTPUT: Provide all narrative fields in BOTH English ("en") and German ("de"). Keep verbatim quotes in `quoteOriginal` in their original language, and provide `quoteTranslated` when the original is not English.
-4. VALID JSON ONLY: Return strictly one valid JSON object matching the exact schema below, with no markdown fences or extra text.
+STRICT INTEGRITY RULES:
+1. ZERO FABRICATION: Every quote in `evidence`, every event in `incidents`, and every `url` MUST come verbatim from the provided `DISCOVERED PUBLIC SOURCES`. NEVER invent URLs, never invent quotes, never use search URLs.
+2. VERBATIM QUOTES ONLY: Extract actual spoken or printed words from the player in the provided sources. If a YouTube transcript contains timestamps like `[5:44]`, set `"timestamp": "05:44"`.
+3. NO FAKE INCIDENTS: If no genuine controversy, disciplinary issue, or heated media clash is explicitly documented in the provided sources, return `"incidents": []`. NEVER invent a controversy!
+4. ACCURATE PLAYER BIO: Extract the player's real current club, league, position, age, and nationality accurately from the provided sources (check publication dates to use the most recent club!).
+5. BILINGUAL OUTPUT: Provide all narrative fields in BOTH English ("en") and German ("de"). Keep `quoteOriginal` in the original spoken/written language, and provide `quoteTranslated` in English whenever `quoteOriginal` is not English.
+6. VALID JSON ONLY: Return strictly one valid JSON object matching the schema below.
 
 REQUIRED JSON SCHEMA:
 {
-  "club": "Current or most recent club",
-  "league": "League name",
+  "club": "Current club based on most recent source",
+  "league": "Current league",
   "position": "Short code e.g. ST, CB, CM, CDM, RW, LW, GK",
-  "age": 26,
-  "nationality": "3-letter code e.g. GER, ENG, FRA",
+  "age": 22,
+  "nationality": "3-letter code e.g. SUI, GER, ENG, FRA",
   "archetype": { "en": "2-3 WORD UPPERCASE ARCHETYPE", "de": "2-3 WORT GROSSBUCHSTABEN ARCHETYP" },
   "riskLevel": "low" | "moderate" | "high",
   "traits": {
@@ -294,8 +499,8 @@ REQUIRED JSON SCHEMA:
     "accountabilityIndex": 0-100,
     "directnessIndex": 0-100,
     "markers": {
-      "en": ["3-5 short recurring phrases or themes in quotes"],
-      "de": ["3-5 kurze wiederkehrende Phrasen oder Themen"]
+      "en": ["3-5 real phrases or themes actually used by the player"],
+      "de": ["3-5 echte Phrasen oder Themen des Spielers"]
     }
   },
   "contextEmotionality": {
@@ -303,32 +508,23 @@ REQUIRED JSON SCHEMA:
     "loss": { "composure": 0-100, "intensity": 0-100 },
     "pressure": { "composure": 0-100, "intensity": 0-100 }
   },
-  "executiveSummary": { "en": "3-4 crisp sentences for a sporting director", "de": "3-4 präzise Sätze für einen Sportdirektor" },
-  "greenFlags": { "en": ["2-3 concrete strengths"], "de": ["2-3 konkrete Stärken"] },
-  "redFlags": { "en": ["1-3 concrete watchpoints or risks"], "de": ["1-3 konkrete Risikofaktoren"] },
-  "incidents": [
-    {
-      "date": "YYYY-MM",
-      "severity": "low" | "moderate" | "high",
-      "title": { "en": "...", "de": "..." },
-      "summary": { "en": "...", "de": "..." },
-      "sourceLabel": "OUTLET NAME",
-      "url": "EXACT url from provided sources"
-    }
-  ],
+  "executiveSummary": { "en": "3-4 crisp, specific sentences referencing real career context & speech style", "de": "3-4 präzise Sätze mit echtem Kontext & Sprachstil" },
+  "greenFlags": { "en": ["2-3 concrete evidence-backed strengths"], "de": ["2-3 konkrete belegte Stärken"] },
+  "redFlags": { "en": ["1-2 honest watchpoints or data gaps"], "de": ["1-2 ehrliche Beobachtungspunkte oder Datenlücken"] },
+  "incidents": [],
   "evidence": [
     {
       "sourceType": "youtube" | "press" | "pk",
-      "outlet": "Outlet or channel name",
-      "title": "Short title",
-      "timestamp": "MM:SS if from transcript else ARTICLE or VIDEO",
+      "outlet": "Exact channel or publication name",
+      "title": "Exact interview/video title",
+      "timestamp": "MM:SS from transcript if available, else VIDEO or ARTICLE",
       "date": "YYYY-MM-DD",
       "context": "win" | "loss" | "pressure",
       "traits": ["1-3 keys from: courage, volatility, composure, teamOrientation, accountability, mediaDiscipline"],
-      "quoteOriginal": "Verbatim quote or direct verified excerpt from the source",
+      "quoteOriginal": "Real verbatim quote spoken/written by the player from the provided source",
       "quoteTranslated": "English translation if quoteOriginal is non-English, else null",
       "signalNote": { "en": "1 concise analytical takeaway", "de": "1 prägnantes Analyse-Fazit" },
-      "url": "EXACT url from provided sources"
+      "url": "EXACT url copied from provided sources"
     }
   ]
 }"""
@@ -354,7 +550,7 @@ def call_openrouter(messages: list[dict], max_tokens: int = 6000) -> tuple[dict 
         payload = {
             "model": model_slug,
             "messages": messages,
-            "temperature": 0.25,
+            "temperature": 0.2,
             "max_tokens": max_tokens,
             "reasoning": {"effort": "low"},
             "response_format": {"type": "json_object"},
@@ -383,7 +579,7 @@ def call_openrouter(messages: list[dict], max_tokens: int = 6000) -> tuple[dict 
             if status in (401, 403):
                 return None, (
                     f"OpenRouter authentication error ({status}): {err_msg or 'Invalid key'}. "
-                    "Note: Make sure OPENROUTER_API_KEY is a standard API Key (not a Provisioning/Management Key)."
+                    "Make sure OPENROUTER_API_KEY is a standard API Key (not a Management Key)."
                 )
             last_err = f"OpenRouter API error ({status}) on {model_slug}: {err_msg or str(data)[:220]}"
             continue
@@ -410,7 +606,10 @@ def synthesize_dossier(player_name: str, discovered_sources: list[dict], existin
             "EXISTING PROFILE SUMMARY (merge new delta sources into this profile while keeping verified insights):\n"
             f"{json.dumps({'club': existing_dossier.get('club'), 'traits': existing_dossier.get('traits'), 'executiveSummary': existing_dossier.get('executiveSummary')}, ensure_ascii=False)}\n\n"
         )
-    user_prompt += f"DISCOVERED PUBLIC SOURCES ({len(discovered_sources)} total):\n{sources_text}"
+    user_prompt += (
+        f"VERIFIED INTERVIEW & PRESS SOURCES ({len(discovered_sources)} total — include at least 1 evidence quote per strong source where real player quotes appear):\n"
+        f"{sources_text}"
+    )
 
     raw, err = call_openrouter([
         {"role": "system", "content": SYSTEM_PROMPT},
@@ -420,19 +619,19 @@ def synthesize_dossier(player_name: str, discovered_sources: list[dict], existin
         return None, err or "Empty synthesis response"
 
     player_id = slugify(player_name)
-    valid_urls = {s["url"] for s in discovered_sources}
+    valid_sources_by_url = {s["url"]: s for s in discovered_sources}
 
     traits_in = raw.get("traits") or {}
     traits = {
         "courage": clamp_score(traits_in.get("courage"), 65),
-        "volatility": clamp_score(traits_in.get("volatility"), 45),
-        "composure": clamp_score(traits_in.get("composure"), 65),
-        "teamOrientation": clamp_score(traits_in.get("teamOrientation"), 70),
-        "accountability": clamp_score(traits_in.get("accountability"), 68),
-        "mediaDiscipline": clamp_score(traits_in.get("mediaDiscipline"), 70),
+        "volatility": clamp_score(traits_in.get("volatility"), 35),
+        "composure": clamp_score(traits_in.get("composure"), 70),
+        "teamOrientation": clamp_score(traits_in.get("teamOrientation"), 72),
+        "accountability": clamp_score(traits_in.get("accountability"), 70),
+        "mediaDiscipline": clamp_score(traits_in.get("mediaDiscipline"), 75),
     }
 
-    risk_level = raw.get("riskLevel", "moderate")
+    risk_level = raw.get("riskLevel", "low")
     if risk_level not in ("low", "moderate", "high"):
         risk_level = "high" if traits["volatility"] >= 70 else "moderate" if traits["volatility"] >= 48 else "low"
 
@@ -444,14 +643,15 @@ def synthesize_dossier(player_name: str, discovered_sources: list[dict], existin
         "weRatio": we_ratio,
         "iRatio": 100 - we_ratio,
         "accountabilityIndex": clamp_score(lex_in.get("accountabilityIndex"), traits["accountability"]),
-        "directnessIndex": clamp_score(lex_in.get("directnessIndex"), 72),
+        "directnessIndex": clamp_score(lex_in.get("directnessIndex"), 68),
         "markers": {
-            "en": (lex_in.get("markers") or {}).get("en") or ['"team effort"', '"stay focused"'],
-            "de": (lex_in.get("markers") or {}).get("de") or ['„Teamleistung“', '„fokussiert bleiben“'],
+            "en": (lex_in.get("markers") or {}).get("en") or ['"improve every day"', '"team first"'],
+            "de": (lex_in.get("markers") or {}).get("de") or ['„weiterentwickeln“', '„als Mannschaft“'],
         },
     }
 
     ctx_in = raw.get("contextEmotionality") or {}
+
     def norm_ctx(k, def_c, def_i):
         c = ctx_in.get(k) or {}
         return {
@@ -460,45 +660,49 @@ def synthesize_dossier(player_name: str, discovered_sources: list[dict], existin
         }
 
     context_emotionality = {
-        "win": norm_ctx("win", min(95, traits["composure"] + 12), 55),
-        "loss": norm_ctx("loss", max(25, traits["composure"] - 15), min(95, traits["volatility"] + 12)),
-        "pressure": norm_ctx("pressure", max(28, traits["composure"] - 8), min(92, traits["volatility"] + 8)),
+        "win": norm_ctx("win", min(95, traits["composure"] + 10), 50),
+        "loss": norm_ctx("loss", max(25, traits["composure"] - 12), min(95, traits["volatility"] + 12)),
+        "pressure": norm_ctx("pressure", max(28, traits["composure"] - 6), min(92, traits["volatility"] + 8)),
     }
 
-    # Normalize evidence & enforce real discovered URLs
+    # Strictly enforce ONLY real verified URLs from discovered_sources (never hallucinated links!)
     evidence = []
     valid_trait_keys = set(traits.keys())
-    for idx, ev in enumerate(raw.get("evidence") or []):
+    for ev in raw.get("evidence") or []:
         url = (ev.get("url") or "").strip()
-        if url not in valid_urls and discovered_sources:
-            url = discovered_sources[idx % len(discovered_sources)]["url"]
-        st = ev.get("sourceType", "press")
-        if st not in ("youtube", "press", "pk"):
-            st = "youtube" if extract_youtube_id(url) else "press"
+        if url not in valid_sources_by_url:
+            continue
+        matched_src = valid_sources_by_url[url]
+        st = matched_src["source_type"]
         ctx = ev.get("context", "pressure")
         if ctx not in ("win", "loss", "pressure"):
             ctx = "pressure"
         ev_traits = [tk for tk in (ev.get("traits") or []) if tk in valid_trait_keys] or ["accountability"]
-        date_str = str(ev.get("date") or datetime.now(timezone.utc).strftime("%Y-%m-%d"))[:10]
+        ts = str(ev.get("timestamp") or matched_src["timestamp_label"])[:16]
+        final_url = attach_youtube_timestamp(url, ts) if extract_youtube_id(url) else url
+        date_str = str(ev.get("date") or matched_src["published_date"])[:10]
         within_12m = date_str >= f"{datetime.now(timezone.utc).year - 1}-01-01"
         sn = ev.get("signalNote") or {}
+        quote_orig = str(ev.get("quoteOriginal") or "").strip()
+        if not quote_orig:
+            continue
         evidence.append({
             "id": make_source_id(player_id, url),
             "sourceType": st,
-            "outlet": str(ev.get("outlet") or "Media")[:60],
-            "title": str(ev.get("title") or "Public Interview")[:140],
-            "timestamp": str(ev.get("timestamp") or ("VIDEO" if st == "youtube" else "ARTICLE"))[:16],
+            "outlet": str(ev.get("outlet") or matched_src["outlet"])[:60],
+            "title": str(ev.get("title") or matched_src["title"])[:160],
+            "timestamp": ts,
             "date": date_str,
             "within12m": within_12m,
             "context": ctx,
             "traits": ev_traits[:3],
-            "quoteOriginal": str(ev.get("quoteOriginal") or "").strip(),
+            "quoteOriginal": quote_orig,
             "quoteTranslated": ev.get("quoteTranslated"),
             "signalNote": {
-                "en": str(sn.get("en") or "Verified behavioral communication signal."),
+                "en": str(sn.get("en") or "Verified interview communication signal."),
                 "de": str(sn.get("de") or "Verifiziertes Kommunikations- und Verhaltenssignal."),
             },
-            "url": url,
+            "url": final_url,
         })
 
     # Merge existing evidence on delta sync
@@ -510,7 +714,7 @@ def synthesize_dossier(player_name: str, discovered_sources: list[dict], existin
 
     yt_count = sum(1 for s in discovered_sources if s["source_type"] == "youtube")
     pk_count = sum(1 for s in discovered_sources if s["source_type"] == "pk")
-    press_count = max(0, len(discovered_sources) - yt_count - pk_count)
+    press_count = sum(1 for s in discovered_sources if s["source_type"] == "press")
     if existing_dossier and existing_dossier.get("sourcesBreakdown"):
         old_sb = existing_dossier["sourcesBreakdown"]
         yt_count += int(old_sb.get("youtube", 0))
@@ -518,13 +722,14 @@ def synthesize_dossier(player_name: str, discovered_sources: list[dict], existin
         pk_count += int(old_sb.get("pk", 0))
 
     total_src = yt_count + press_count + pk_count
-    confidence = "high" if total_src >= 8 else "moderate" if total_src >= 4 else "low"
+    confidence = "high" if total_src >= 7 else "moderate" if total_src >= 4 else "low"
 
+    # Strictly validate incidents against real discovered URLs
     incidents = []
     for i, inc in enumerate(raw.get("incidents") or []):
         url = (inc.get("url") or "").strip()
-        if url not in valid_urls and discovered_sources:
-            url = discovered_sources[0]["url"]
+        if url not in valid_sources_by_url:
+            continue
         sev = inc.get("severity", "moderate")
         if sev not in ("low", "moderate", "high"):
             sev = "moderate"
@@ -534,7 +739,7 @@ def synthesize_dossier(player_name: str, discovered_sources: list[dict], existin
             "severity": sev,
             "title": inc.get("title") or {"en": "Media Event", "de": "Medien-Ereignis"},
             "summary": inc.get("summary") or {"en": "", "de": ""},
-            "sourceLabel": str(inc.get("sourceLabel") or "PRESS").upper()[:32],
+            "sourceLabel": str(inc.get("sourceLabel") or valid_sources_by_url[url]["outlet"]).upper()[:32],
             "url": url,
         })
 
@@ -595,7 +800,6 @@ class SupabaseStore:
             "apikey": self.key,
             "Content-Type": "application/json",
         }
-        # Legacy JWT service_role keys use Bearer; new sb_secret_ keys authenticate via apikey header
         if not self.key.startswith("sb_secret_"):
             h["Authorization"] = f"Bearer {self.key}"
         if prefer:

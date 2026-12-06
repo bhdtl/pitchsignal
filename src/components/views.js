@@ -130,12 +130,22 @@ export function renderTopbar(state) {
     trail = currentPlayer ? `DOSSIER / ${currentPlayer.name.toUpperCase()}` : 'DOSSIER / EMPTY';
   }
 
-  const statusText =
-    apiHealth?.mode === 'live'
+  const statusText = !apiHealth?.checked
+    ? 'CHECKING API...'
+    : apiHealth.mode === 'live'
       ? apiHealth.supabaseConfigured
         ? 'OPENROUTER + SUPABASE · LIVE'
         : 'OPENROUTER · LIVE'
-      : t(lang, 'nav.pipelineStatus');
+      : apiHealth.apiReachable
+        ? 'API KEYS MISSING · CONFIG REQUIRED'
+        : 'API UNREACHABLE · CHECK VERCEL';
+
+  const statusPillClass =
+    apiHealth?.mode === 'live'
+      ? 'status-pill live'
+      : !apiHealth?.checked
+        ? 'status-pill'
+        : 'status-pill pill-high';
 
   return `
     <header class="topbar">
@@ -145,8 +155,8 @@ export function renderTopbar(state) {
         <span class="breadcrumb-active">${esc(trail)}</span>
       </div>
       <div class="topbar-right">
-        <span class="status-pill ${apiHealth?.mode === 'live' ? 'live' : ''}">
-          <span class="pulse"></span>
+        <span class="${statusPillClass}">
+          <span class="pulse" style="${apiHealth?.checked && apiHealth?.mode !== 'live' ? 'background:var(--accent-coral)' : ''}"></span>
           <span>${esc(statusText)}</span>
         </span>
         <div class="lang-toggle">
@@ -230,7 +240,7 @@ export function renderPlayerCard(player, lang) {
 }
 
 export function renderOverview(state) {
-  const { lang, players, alerts, discovery, loadingInitial } = state;
+  const { lang, players, alerts, discovery, loadingInitial, apiHealth } = state;
   const totalSrc = players.reduce((acc, p) => acc + totalSources(p), 0);
   const scanSteps = t(lang, 'overview.scanSteps');
 
@@ -239,7 +249,28 @@ export function renderOverview(state) {
     ? `${Math.round(players.reduce((acc, p) => acc + (confScoreMap[p.confidence] || 70), 0) / players.length)}%`
     : '—';
 
+  const diagBanner =
+    apiHealth.checked && apiHealth.mode !== 'live'
+      ? `
+      <div class="simulated-banner" style="border-color:var(--accent-coral-border);background:var(--accent-coral-dim);color:var(--accent-coral);margin-bottom:16px;">
+        <strong>! ${lang === 'de' ? 'LIVE-PIPELINE NICHT AKTIV' : 'LIVE PIPELINE NOT ACTIVE'}</strong> ·
+        ${
+          !apiHealth.apiReachable
+            ? (lang === 'de'
+                ? `Backend /api/health nicht erreichbar (HTTP ${apiHealth.status}). Öffne deine Vercel-Live-URL (nicht den lokalen statischen Server) und prüfe die Vercel Function Logs.`
+                : `Backend /api/health unreachable (HTTP ${apiHealth.status}). Open your Vercel deployment URL and check Vercel Function Logs.`)
+            : `OPENROUTER_API_KEY: ${apiHealth.openrouterConfigured ? '✓' : '✕ MISSING'} · TAVILY_API_KEY: ${apiHealth.tavilyConfigured ? '✓' : '✕ MISSING'} · SUPABASE: ${apiHealth.supabaseConfigured ? '✓' : '✕ MISSING'} — ${
+                lang === 'de'
+                  ? 'Trage fehlende Keys in Vercel → Environment Variables ein und klicke danach auf Redeploy!'
+                  : 'Add missing keys in Vercel → Environment Variables, then click Redeploy!'
+              }`
+        }
+      </div>
+    `
+      : '';
+
   return `
+    ${diagBanner}
     <section class="discovery-hero">
       <div class="hero-eyebrow">
         <span>◆</span>

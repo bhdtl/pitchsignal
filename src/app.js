@@ -1,4 +1,3 @@
-import { generateSimulatedPlayer } from './data/players.js';
 import {
   STORAGE_LANG_KEY,
   detectInitialLanguage,
@@ -28,7 +27,9 @@ const state = {
   activeView: 'overview', // overview | directory | dossier | compare
   loadingInitial: true,
   apiHealth: {
-    mode: 'prototype',
+    checked: false,
+    apiReachable: false,
+    mode: 'checking',
     openrouterConfigured: false,
     tavilyConfigured: false,
     supabaseConfigured: false,
@@ -69,7 +70,7 @@ function showToast(message, type = 'ok') {
   toastTimer = setTimeout(() => {
     state.toast = null;
     render();
-  }, type === 'error' ? 5800 : 3800);
+  }, type === 'error' ? 7500 : 4000);
 }
 
 function setLang(lang) {
@@ -114,77 +115,55 @@ async function runDiscoveryScan(rawName) {
   state.discovery.step = 0;
   render();
 
-  // Live Pipeline Mode (Vercel /api/analyze -> Tavily + YouTube Transcripts + OpenRouter + Supabase)
-  if (state.apiHealth.mode === 'live') {
-    const timers = [
-      setTimeout(() => { state.discovery.step = 1; render(); }, 900),
-      setTimeout(() => { state.discovery.step = 2; render(); }, 2800),
-      setTimeout(() => { state.discovery.step = 3; render(); }, 5200),
-    ];
+  const timers = [
+    setTimeout(() => { state.discovery.step = 1; render(); }, 1000),
+    setTimeout(() => { state.discovery.step = 2; render(); }, 3200),
+    setTimeout(() => { state.discovery.step = 3; render(); }, 6000),
+  ];
 
-    try {
-      const res = await analyzePlayerLive(name, false);
-      timers.forEach(clearTimeout);
+  try {
+    const res = await analyzePlayerLive(name, false);
+    timers.forEach(clearTimeout);
 
-      if (res.ok && res.data?.dossier) {
-        const dossier = res.data.dossier;
-        upsertPlayerInState(dossier);
-        state.discovery.scanning = false;
-        state.discovery.query = '';
-        openPlayer(dossier.id);
+    if (res.ok && res.data?.dossier) {
+      const dossier = res.data.dossier;
+      upsertPlayerInState(dossier);
+      state.discovery.scanning = false;
+      state.discovery.query = '';
+      openPlayer(dossier.id);
 
-        if (res.data.cached) {
-          showToast(
-            state.lang === 'de'
-              ? `Aus Supabase-Cache geladen (${dossier.name}) · 0 API-Credits verbraucht.`
-              : `Loaded fresh dossier from Supabase cache (${dossier.name}) · 0 API credits used.`
-          );
-        } else {
-          showToast(
-            state.lang === 'de'
-              ? `Live-Scan abgeschlossen: ${res.data.discoveredCount || dossier.evidence.length} echte Quellen analysiert.`
-              : `Live scan complete: ${res.data.discoveredCount || dossier.evidence.length} real sources synthesized.`
-          );
-        }
-        return;
+      if (res.data.cached) {
+        showToast(
+          state.lang === 'de'
+            ? `Aus Supabase-Cache geladen (${dossier.name}) · 0 API-Credits verbraucht.`
+            : `Loaded fresh dossier from Supabase cache (${dossier.name}) · 0 API credits used.`
+        );
+      } else {
+        showToast(
+          state.lang === 'de'
+            ? `Live-Scan abgeschlossen: ${res.data.discoveredCount || dossier.evidence.length} echte Interview-Quellen analysiert.`
+            : `Live scan complete: ${res.data.discoveredCount || dossier.evidence.length} verified interview sources analyzed.`
+        );
       }
-
-      state.discovery.scanning = false;
-      render();
-      showToast(res.data?.error || 'Live discovery failed. Check Vercel API logs.', 'error');
-      return;
-    } catch (err) {
-      timers.forEach(clearTimeout);
-      state.discovery.scanning = false;
-      render();
-      showToast(`Network error during live scan: ${err.message}`, 'error');
       return;
     }
-  }
 
-  // Prototype Simulation Fallback (when running locally without API keys)
-  const existing = state.players.find(
-    (p) => p.name.toLowerCase() === name.toLowerCase()
-  );
-
-  const stepDelays = [350, 750, 1200, 1650];
-  stepDelays.forEach((ms, idx) => {
-    setTimeout(() => {
-      state.discovery.step = idx;
-      render();
-    }, ms);
-  });
-
-  setTimeout(() => {
-    let target = existing;
-    if (!target) {
-      target = generateSimulatedPlayer(name);
-      state.players.unshift(target);
-    }
     state.discovery.scanning = false;
-    state.discovery.query = '';
-    openPlayer(target.id);
-  }, 2050);
+    render();
+    const errDetail =
+      res.data?.error ||
+      (res.status === 404 || res.status === 405
+        ? state.lang === 'de'
+          ? 'API-Endpoint /api/analyze nicht gefunden. Bitte auf deiner Vercel-Live-URL ausführen (nicht lokal mit python http.server).'
+          : 'API endpoint /api/analyze not found. Run this on your Vercel deployment URL.'
+        : `API Error (HTTP ${res.status})`);
+    showToast(errDetail, 'error');
+  } catch (err) {
+    timers.forEach(clearTimeout);
+    state.discovery.scanning = false;
+    render();
+    showToast(`Live scan network error: ${err.message}`, 'error');
+  }
 }
 
 async function syncPlayerDelta(playerId) {
@@ -194,75 +173,34 @@ async function syncPlayerDelta(playerId) {
   state.dossierUi.syncing = true;
   render();
 
-  if (state.apiHealth.mode === 'live') {
-    try {
-      const existingUrls = (player.evidence || []).map((e) => e.url).filter(Boolean);
-      const res = await syncPlayerLive(player.id, player.name, existingUrls);
-      state.dossierUi.syncing = false;
+  try {
+    const existingUrls = (player.evidence || []).map((e) => e.url).filter(Boolean);
+    const res = await syncPlayerLive(player.id, player.name, existingUrls);
+    state.dossierUi.syncing = false;
 
-      if (!res.ok) {
-        render();
-        showToast(res.data?.error || 'Delta sync failed.', 'error');
-        return;
-      }
-
-      if (res.data.updated && res.data.dossier) {
-        upsertPlayerInState(res.data.dossier);
-        showToast(
-          state.lang === 'de'
-            ? `Delta-Sync: ${res.data.newSourcesCount} neue Quelle(n) indexiert & eingerechnet.`
-            : `Delta sync: ${res.data.newSourcesCount} new source(s) indexed and merged.`
-        );
-      } else {
-        player.freshness = 'fresh';
-        player.lastSyncedLabel = { en: 'just now', de: 'gerade eben' };
-        showToast(t(state.lang, 'dossier.noDeltaToast'));
-      }
-      return;
-    } catch (err) {
-      state.dossierUi.syncing = false;
+    if (!res.ok) {
       render();
-      showToast(`Delta sync error: ${err.message}`, 'error');
+      showToast(res.data?.error || `Delta sync failed (HTTP ${res.status}).`, 'error');
       return;
     }
-  }
 
-  // Prototype fallback
-  setTimeout(() => {
-    const wasStale = player.freshness === 'stale';
-    player.freshness = 'fresh';
-    player.lastSyncedLabel = { en: 'just now', de: 'gerade eben' };
-
-    if (wasStale) {
-      player.sourcesBreakdown.youtube += 1;
-      player.evidence.unshift({
-        id: `ev-sync-${Date.now()}`,
-        sourceType: 'youtube',
-        outlet: 'Sky Sport DE (Delta Sync)',
-        title: `${player.name} · Latest Post-Match Flash Interview`,
-        timestamp: '01:12',
-        date: '2026-12-01',
-        within12m: true,
-        context: 'win',
-        traits: ['composure', 'teamOrientation', 'accountability'],
-        quoteOriginal:
-          '„Wir sind heute ruhig geblieben, auch als es hektisch wurde. Genau diese Reife brauchen wir über die nächsten Wochen.“',
-        quoteTranslated:
-          '"We stayed calm today even when things got hectic. That is the exact maturity we need over the coming weeks."',
-        signalNote: {
-          en: 'Fresh delta interview indexed automatically without re-running older sources.',
-          de: 'Neues Delta-Interview automatisch ergänzt, ohne ältere Quellen neu zu analysieren.',
-        },
-        url: `https://www.youtube.com/results?search_query=${encodeURIComponent(player.name + ' post match interview')}`,
-      });
-      state.alerts = state.alerts.filter((a) => a.playerId !== player.id);
-      state.dossierUi.syncing = false;
-      showToast(t(state.lang, 'dossier.deltaToast'));
+    if (res.data.updated && res.data.dossier) {
+      upsertPlayerInState(res.data.dossier);
+      showToast(
+        state.lang === 'de'
+          ? `Delta-Sync: ${res.data.newSourcesCount} neue Quelle(n) indexiert & eingerechnet.`
+          : `Delta sync: ${res.data.newSourcesCount} new source(s) indexed and merged.`
+      );
     } else {
-      state.dossierUi.syncing = false;
+      player.freshness = 'fresh';
+      player.lastSyncedLabel = { en: 'just now', de: 'gerade eben' };
       showToast(t(state.lang, 'dossier.noDeltaToast'));
     }
-  }, 950);
+  } catch (err) {
+    state.dossierUi.syncing = false;
+    render();
+    showToast(`Delta sync error: ${err.message}`, 'error');
+  }
 }
 
 async function bootstrapLiveBackend() {
@@ -520,63 +458,32 @@ document.addEventListener('submit', async (e) => {
     state.modal = null;
     render();
 
-    if (state.apiHealth.mode === 'live') {
-      showToast(
-        state.lang === 'de'
-          ? 'Quelle wird extrahiert & mit OpenRouter ausgewertet...'
-          : 'Extracting transcript & analyzing source via OpenRouter...'
-      );
-      try {
-        const res = await addCustomSourceLive({
-          playerId: player.id,
-          playerName: player.name,
-          sourceType,
-          context,
-          title,
-          url,
-          quote,
-        });
-        if (res.ok && res.data?.evidence) {
-          const ev = res.data.evidence;
-          player.sourcesBreakdown[ev.sourceType] = (player.sourcesBreakdown[ev.sourceType] || 0) + 1;
-          player.evidence.unshift(ev);
-          showToast(t(state.lang, 'dossier.customAddedToast'));
-          return;
-        }
-        showToast(res.data?.error || 'Failed to add custom source.', 'error');
-        return;
-      } catch (err) {
-        showToast(`Error adding source: ${err.message}`, 'error');
+    showToast(
+      state.lang === 'de'
+        ? 'Quelle wird extrahiert & mit OpenRouter ausgewertet...'
+        : 'Extracting transcript & analyzing source via OpenRouter...'
+    );
+    try {
+      const res = await addCustomSourceLive({
+        playerId: player.id,
+        playerName: player.name,
+        sourceType,
+        context,
+        title,
+        url,
+        quote,
+      });
+      if (res.ok && res.data?.evidence) {
+        const ev = res.data.evidence;
+        player.sourcesBreakdown[ev.sourceType] = (player.sourcesBreakdown[ev.sourceType] || 0) + 1;
+        player.evidence.unshift(ev);
+        showToast(t(state.lang, 'dossier.customAddedToast'));
         return;
       }
+      showToast(res.data?.error || `Failed to add custom source (HTTP ${res.status}).`, 'error');
+    } catch (err) {
+      showToast(`Error adding source: ${err.message}`, 'error');
     }
-
-    // Prototype fallback
-    player.sourcesBreakdown[sourceType] = (player.sourcesBreakdown[sourceType] || 0) + 1;
-    player.evidence.unshift({
-      id: `ev-custom-${Date.now()}`,
-      sourceType,
-      outlet: 'Scout Custom Source',
-      title,
-      timestamp: sourceType === 'youtube' ? 'CUSTOM' : 'LINK',
-      date: new Date().toISOString().slice(0, 10),
-      within12m: true,
-      context,
-      traits: ['accountability', 'composure'],
-      quoteOriginal:
-        quote ||
-        (state.lang === 'de'
-          ? 'Manuell hinzugefügte Scouting-Quelle – bereit für OpenRouter-Transkription im Live-Modus.'
-          : 'Manually submitted scouting source — queued for live OpenRouter transcript extraction.'),
-      quoteTranslated: quote || null,
-      signalNote: {
-        en: 'Added manually by scouting staff to refine behavioral profile.',
-        de: 'Manuell vom Scouting-Team zur Profil-Schärfung ergänzt.',
-      },
-      url,
-    });
-
-    showToast(t(state.lang, 'dossier.customAddedToast'));
   }
 });
 
