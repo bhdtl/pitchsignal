@@ -6,6 +6,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 from _lib import (
     SupabaseStore,
     discover_player_sources,
+    fetch_live_entity_bio,
     get_openrouter_key,
     get_tavily_key,
     read_json_body,
@@ -44,13 +45,18 @@ class handler(BaseHTTPRequestHandler):
                     exclude_urls.add(r["url"])
 
         existing_total = len(existing.get("sourceRegistry") or []) if existing else len(exclude_urls)
+        is_shorthand_name = len(player_name.split()) < 2
+
+        # Live Bio & Current-Season verification on sync (catches transfers, promotions, and shorthand names)
+        bio_context = fetch_live_entity_bio(player_name, role="player")
+        search_name = bio_context.get("resolvedName") or player_name
 
         # Smart Sync:
-        # - If profile has thin coverage (<10 sources), automatically run full 5-lane deep expansion
-        # - Otherwise run fast 30-day incremental delta check (0 LLM credits if no new interviews)
-        is_deep_upgrade = existing_total < 10
+        # - If profile has thin coverage (<10 sources) or shorthand name, run full 5-lane deep expansion
+        # - Otherwise run fast 30-day incremental delta check
+        is_deep_upgrade = existing_total < 10 or is_shorthand_name
         new_sources = discover_player_sources(
-            player_name,
+            search_name,
             days=None if is_deep_upgrade else 30,
             exclude_urls=set() if is_deep_upgrade else exclude_urls,
         )
@@ -73,16 +79,21 @@ class handler(BaseHTTPRequestHandler):
             player_name,
             new_sources,
             existing_dossier=None if is_deep_upgrade else existing,
+            bio_context=bio_context,
         )
         if err or not dossier:
             send_json(self, 502, {"error": err or "Delta synthesis failed."})
             return
 
         persisted = False
+        replaced_id = None
         if store.configured:
             db_err = store.upsert_dossier(dossier)
             persisted = not db_err
             if persisted:
+                if player_id and player_id != dossier["id"]:
+                    store.delete_player(player_id)
+                    replaced_id = player_id
                 store.create_alert(
                     dossier["id"],
                     dossier["name"],
@@ -101,6 +112,7 @@ class handler(BaseHTTPRequestHandler):
                 "updated": True,
                 "newSourcesCount": len(new_sources),
                 "persisted": persisted,
+                "replacedId": replaced_id,
                 "dossier": dossier,
             },
         )

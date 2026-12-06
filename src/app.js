@@ -155,7 +155,13 @@ function setLang(lang) {
   render();
 }
 
-function upsertPlayerInState(dossier) {
+function upsertPlayerInState(dossier, replacedId = null) {
+  if (replacedId && replacedId !== dossier.id) {
+    state.players = state.players.filter((p) => p.id !== replacedId);
+    if (state.selectedPlayerId === replacedId) state.selectedPlayerId = dossier.id;
+    if (state.chemistryUi.candidateId === replacedId) state.chemistryUi.candidateId = dossier.id;
+    state.chemistryUi.squadIds = state.chemistryUi.squadIds.map((x) => (x === replacedId ? dossier.id : x));
+  }
   const idx = state.players.findIndex((p) => p.id === dossier.id);
   if (idx >= 0) {
     state.players[idx] = dossier;
@@ -164,7 +170,15 @@ function upsertPlayerInState(dossier) {
   }
 }
 
-function upsertCoachInState(coach) {
+function upsertCoachInState(coach, replacedId = null) {
+  if (replacedId && replacedId !== coach.id) {
+    state.coaches = state.coaches.filter((c) => c.id !== replacedId);
+    if (state.selectedCoachId === replacedId) state.selectedCoachId = coach.id;
+    if (state.chemistryUi.coachId === replacedId) {
+      state.chemistryUi.coachId = coach.id;
+      saveClubPrefs(state.chemistryUi);
+    }
+  }
   const idx = state.coaches.findIndex((c) => c.id === coach.id);
   if (idx >= 0) {
     state.coaches[idx] = coach;
@@ -220,7 +234,7 @@ async function runCoachScan(rawName, forceRefresh = false) {
 
     if (res.ok && res.data?.coach) {
       const coach = res.data.coach;
-      upsertCoachInState(coach);
+      upsertCoachInState(coach, res.data.replacedId || null);
       state.coachDiscovery.query = '';
       if (res.data.dbWarning) {
         state.coachTableReady = false;
@@ -349,7 +363,7 @@ async function runDiscoveryScan(rawName, forceRefresh = false) {
 
     if (res.ok && res.data?.dossier) {
       const dossier = res.data.dossier;
-      upsertPlayerInState(dossier);
+      upsertPlayerInState(dossier, res.data.replacedId || null);
       state.discovery.scanning = false;
       state.discovery.query = '';
       openPlayer(dossier.id);
@@ -407,7 +421,8 @@ async function syncPlayerDelta(playerId) {
     }
 
     if (res.data.updated && res.data.dossier) {
-      upsertPlayerInState(res.data.dossier);
+      upsertPlayerInState(res.data.dossier, res.data.replacedId || null);
+      state.selectedPlayerId = res.data.dossier.id;
       showToast(
         state.lang === 'de'
           ? `Aktualisiert: ${res.data.newSourcesCount} neue Quelle(n) zum Report hinzugefügt.`

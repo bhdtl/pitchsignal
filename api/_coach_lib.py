@@ -14,6 +14,7 @@ from _lib import (
     _is_near_duplicate_title,
     _is_noise_item,
     _is_within_12m,
+    _pick_canonical_name,
     _source_quality_rank,
     _title_tokens,
     attach_youtube_timestamp,
@@ -21,9 +22,11 @@ from _lib import (
     clamp_score,
     extract_first_timestamp,
     extract_youtube_id,
+    fetch_live_entity_bio,
     fetch_page_publish_date,
     fetch_youtube_transcript,
     format_relative_time,
+    get_current_season_label,
     get_supabase_key,
     get_supabase_url,
     get_youtube_api_key,
@@ -269,20 +272,23 @@ COACH_SYSTEM_PROMPT = """You are PitchSignal, a senior football recruitment & le
 Your job is to evaluate HOW this head coach manages players, handles media pressure, communicates tactical demands, and shapes dressing-room culture based strictly on verifiable press conferences and interviews.
 
 STRICT INTEGRITY RULES:
-1. ZERO FABRICATION: Every quote in `evidence`, every event in `incidents`, and every `url` MUST come verbatim from the provided sources. NEVER invent URLs or quotes.
+1. ZERO FABRICATION: Every quote in `evidence`, every event in `incidents`, and every `url` MUST come verbatim from the provided `VERIFIED PRESS CONFERENCES & INTERVIEWS` (do NOT put bio/Wikipedia/Transfermarkt links into `evidence`). NEVER invent URLs or quotes.
 2. DEEP EVIDENCE: Extract 8-12 distinct verbatim quotes spanning different press conferences, post-match reactions, and interviews (especially how the coach talks about players, mistakes, defeats, and standards).
 3. REAL DATES & TIMESTAMPS: Extract exact `[MM:SS]` timestamps when visible in transcripts. Use exact `published_date` from the source or `""` if unknown. NEVER guess today's date.
 4. NO FAKE INCIDENTS: Return `"incidents": []` unless an actual documented public clash, player-criticism storm, or media controversy appears in the provided sources.
-5. ACCURATE CURRENT CLUB: Check publication dates to report the coach's ACTUAL current club, league, age, and nationality.
+5. CANONICAL FULL NAME & LIVE CURRENT-SEASON CLUB/LEAGUE (CRITICAL):
+   - Always output `"fullName"` as the head coach's official full first and last name with proper capitalization (e.g. `"Frank Lampard"`, `"Xabi Alonso"`, `"Jürgen Klopp"`, even if the user input was only `"lampard"` or `"klopp"`).
+   - Check `TODAY_DATE`, `CURRENT_SEASON`, and `LIVE_BIO_VERIFICATION_SOURCES` to verify BOTH the coach's ACTUAL current club AND the ACTUAL league that club plays in RIGHT NOW during `CURRENT_SEASON` (accounting for recent promotions, relegations, sackings, or new appointments). NEVER rely on outdated 2024/2025 training memory when live sources show a promotion or club change.
 6. HUMAN SCOUTING VOICE: Write short, direct, natural sentences like an experienced football executive. NEVER use semicolons (;) or em-dashes (—) anywhere in summaries, profiles, friction triggers, incidents, or notes. Always use periods (.).
 7. BILINGUAL OUTPUT: Provide all narrative fields in BOTH English ("en") and German ("de"). Keep `quoteOriginal` verbatim in its original language, with `quoteTranslated` in English whenever non-English.
 8. VALID JSON ONLY: Return strictly one valid JSON object matching this exact schema:
 
 {
-  "club": "Current club based on most recent source",
-  "league": "Current league",
+  "fullName": "Official full first and last name with proper capitalization e.g. Frank Lampard",
+  "club": "Current club as of TODAY_DATE",
+  "league": "Actual league that club plays in during CURRENT_SEASON (verify recent promotions/relegations)",
   "age": 45,
-  "nationality": "3-letter code e.g. GER, NED, BEL, ESP",
+  "nationality": "3-letter code e.g. GER, NED, BEL, ESP, ENG",
   "archetype": { "en": "2-3 WORD UPPERCASE COACHING ARCHETYPE", "de": "2-3 WORT GROSSBUCHSTABEN TRAINER-ARCHETYP" },
   "riskLevel": "low" | "moderate" | "high",
   "dimensions": {
@@ -342,7 +348,15 @@ STRICT INTEGRITY RULES:
 }"""
 
 
-def synthesize_coach_dossier(coach_name: str, discovered_sources: list[dict]) -> tuple[dict | None, str | None]:
+def synthesize_coach_dossier(
+    coach_name: str,
+    discovered_sources: list[dict],
+    bio_context: dict | None = None,
+) -> tuple[dict | None, str | None]:
+    today_str, season_str = get_current_season_label()
+    resolved_name = (bio_context or {}).get("resolvedName") or coach_name.strip()
+    bio_sources = (bio_context or {}).get("bioSources") or []
+
     prompt_sources = [
         {
             "source_type": s["source_type"],
@@ -359,7 +373,16 @@ def synthesize_coach_dossier(coach_name: str, discovered_sources: list[dict]) ->
     ]
 
     user_prompt = (
-        f"HEAD COACH TO PROFILE: {coach_name}\n\n"
+        f"TODAY_DATE: {today_str}\n"
+        f"CURRENT_SEASON: {season_str}\n"
+        f"HEAD COACH TO PROFILE: {resolved_name} (original user input: {coach_name.strip()})\n\n"
+    )
+    if bio_sources:
+        user_prompt += (
+            f"LIVE_BIO_VERIFICATION_SOURCES (use ONLY for official fullName, actual current club, current {season_str} league after promotions/relegations, age & nationality — NEVER put these URLs into `evidence`):\n"
+            f"{json.dumps(bio_sources, ensure_ascii=False)}\n\n"
+        )
+    user_prompt += (
         f"VERIFIED PRESS CONFERENCES & INTERVIEWS ({len(prompt_sources)} total — extract 8-12 strongest distinct verbatim quotes):\n"
         f"{json.dumps(prompt_sources, ensure_ascii=False)}"
     )
@@ -371,7 +394,8 @@ def synthesize_coach_dossier(coach_name: str, discovered_sources: list[dict]) ->
     if err or not isinstance(raw, dict):
         return None, err or "Empty coach synthesis response"
 
-    coach_id = slugify(coach_name)
+    canonical_name = _pick_canonical_name(raw.get("fullName"), resolved_name, coach_name)
+    coach_id = slugify(canonical_name)
     valid_by_url = {s["url"]: s for s in discovered_sources}
 
     dims_in = raw.get("dimensions") or {}
@@ -508,8 +532,8 @@ def synthesize_coach_dossier(coach_name: str, discovered_sources: list[dict]) ->
 
     return {
         "id": coach_id,
-        "name": coach_name.strip(),
-        "initials": make_initials(coach_name),
+        "name": canonical_name,
+        "initials": make_initials(canonical_name),
         "club": str(raw.get("club") or "Club Verified via Media")[:80],
         "league": str(raw.get("league") or "Professional Football")[:60],
         "age": int(raw.get("age") or 42),
@@ -657,6 +681,31 @@ class CoachStore:
             headers=self._headers(),
         )
         return self._row_to_coach(rows[0], src_rows if st2 == 200 and isinstance(src_rows, list) else [])
+
+    def find_coach_by_name(self, raw_name: str) -> dict | None:
+        if not self.configured or not raw_name.strip():
+            return None
+        exact = self.get_coach(slugify(raw_name))
+        if exact:
+            return exact
+        q_tokens = [tok.lower() for tok in re.findall(r"[A-Za-zÀ-ÖØ-öø-ÿ'-]{2,}", raw_name)]
+        if not q_tokens:
+            return None
+        pattern = urllib.parse.quote(f"*{q_tokens[-1]}*", safe="")
+        st, rows = http_json_request(
+            f"{self.url}/rest/v1/coaches?name=ilike.{pattern}&select=id,name&limit=6",
+            headers=self._headers(),
+        )
+        if st != 200 or not isinstance(rows, list):
+            return None
+        matches = []
+        for r in rows:
+            name_tokens = [tok.lower() for tok in re.findall(r"[A-Za-zÀ-ÖØ-öø-ÿ'-]{2,}", r.get("name") or "")]
+            if all(qt in name_tokens for qt in q_tokens):
+                matches.append(r["id"])
+        if len(matches) == 1:
+            return self.get_coach(matches[0])
+        return None
 
     def upsert_coach(self, coach: dict) -> str | None:
         if not self.configured:

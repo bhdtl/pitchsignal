@@ -999,17 +999,176 @@ def compute_corpus_telemetry(sources: list[dict]) -> dict:
     }
 
 
+# ==================== LIVE ENTITY RESOLUTION & BIO VERIFICATION ====================
+
+def get_current_season_label() -> tuple[str, str]:
+    now = datetime.now(timezone.utc)
+    today_str = now.strftime("%Y-%m-%d")
+    if now.month >= 7:
+        season_str = f"{now.year}/{str(now.year + 1)[-2:]}"
+    else:
+        season_str = f"{now.year - 1}/{str(now.year)[-2:]}"
+    return today_str, season_str
+
+
+def _extract_canonical_name_from_bio(raw_query: str, results: list[dict]) -> str:
+    """Extracts official full name (e.g. 'Frank Lampard' from 'lampard') using Wikipedia/Transfermarkt titles."""
+    cleaned_q = re.sub(r"\s+", " ", (raw_query or "").strip())
+    if not cleaned_q:
+        return cleaned_q
+    q_tokens = [tok.lower() for tok in re.findall(r"[A-Za-zÀ-ÖØ-öø-ÿ'-]{2,}", cleaned_q)]
+    bad_words = {
+        "wikipedia", "transfermarkt", "profile", "manager", "player", "coach",
+        "stats", "news", "club", "fc", "city", "united", "league", "interview",
+        "transfer", "contract", "career", "biography", "football", "soccer",
+        "premier", "championship", "bundesliga", "season", "table", "results",
+    }
+
+    best = ""
+    best_score = -1
+    for item in results:
+        title = (item.get("title") or "").strip()
+        url = (item.get("url") or "").lower()
+        if not title:
+            continue
+        is_bio_domain = any(d in url for d in ("wikipedia.org", "transfermarkt.", "bbc.", "skysports.", "premierleague.com", "bundesliga.com"))
+        # Split off site suffixes ("Frank Lampard - Wikipedia", "Frank Lampard - Manager profile | Transfermarkt")
+        head = re.split(r"\s+[-–—|:]\s+", title)[0].strip()
+        head = re.sub(r"\s*\([^)]*\)\s*", " ", head).strip()
+        words = head.split()
+        if not (2 <= len(words) <= 4) or len(head) > 42:
+            continue
+        if any(w.lower() in bad_words for w in words):
+            continue
+        if not re.match(r"^[A-Za-zÀ-ÖØ-öø-ÿ][A-Za-zÀ-ÖØ-öø-ÿ' .-]+$", head):
+            continue
+        head_tokens = [tok.lower() for tok in re.findall(r"[A-Za-zÀ-ÖØ-öø-ÿ'-]{2,}", head)]
+        if q_tokens and not all(any(qt == ht or ht.endswith(qt) for ht in head_tokens) for qt in q_tokens):
+            continue
+        sc = (10 if is_bio_domain else 3) + (4 if "wikipedia.org" in url or "transfermarkt." in url else 0) + len(words)
+        if sc > best_score:
+            best_score = sc
+            best = head
+
+    if best:
+        return best
+    if cleaned_q == cleaned_q.lower() or cleaned_q == cleaned_q.upper():
+        return cleaned_q.title()
+    return cleaned_q
+
+
+def fetch_live_entity_bio(raw_query: str, role: str = "player") -> dict:
+    """Fast 3-lane parallel factual lookup for official full name, current club, current season league, and promotions/transfers."""
+    today_str, season_str = get_current_season_label()
+    year = today_str[:4]
+    role_kw = "football manager head coach" if role == "coach" else "footballer player"
+    move_kw = "appointed promoted relegated manager" if role == "coach" else "transfer signed promoted relegated club"
+
+    bio_lanes = [
+        (
+            "identity",
+            lambda: tavily_search(
+                f'"{raw_query}" {role_kw} wikipedia OR transfermarkt',
+                max_results=4,
+                include_raw_content=False,
+                search_depth="basic",
+            ),
+        ),
+        (
+            "current_season",
+            lambda: tavily_search(
+                f'"{raw_query}" current club league {season_str} {year}',
+                max_results=4,
+                include_raw_content=False,
+                days=150,
+                search_depth="basic",
+            ),
+        ),
+        (
+            "recent_status",
+            lambda: tavily_search(
+                f'"{raw_query}" {move_kw} {year}',
+                max_results=4,
+                include_raw_content=False,
+                days=240,
+                search_depth="basic",
+            ),
+        ),
+    ]
+
+    all_items: list[dict] = []
+    with concurrent.futures.ThreadPoolExecutor(max_workers=3) as ex:
+        futs = [ex.submit(fn) for _, fn in bio_lanes]
+        for f in concurrent.futures.as_completed(futs):
+            try:
+                all_items.extend(f.result() or [])
+            except Exception:
+                continue
+
+    resolved_name = _extract_canonical_name_from_bio(raw_query, all_items)
+
+    seen_urls: set[str] = set()
+    bio_sources: list[dict] = []
+    for it in all_items:
+        url = (it.get("url") or "").strip()
+        if not url or url.lower() in seen_urls:
+            continue
+        seen_urls.add(url.lower())
+        title = (it.get("title") or "").strip()[:160]
+        snippet = (it.get("content") or "").strip()[:700]
+        if not snippet:
+            continue
+        pub_date = _extract_date_from_text_or_url(url, snippet, it.get("published_date") or "")
+        bio_sources.append({
+            "title": title,
+            "url": url,
+            "published_date": pub_date,
+            "content": snippet,
+        })
+        if len(bio_sources) >= 6:
+            break
+
+    return {
+        "resolvedName": resolved_name,
+        "todayDate": today_str,
+        "currentSeason": season_str,
+        "bioSources": bio_sources,
+    }
+
+
+def _pick_canonical_name(llm_full_name: str | None, resolved_name: str, fallback_name: str) -> str:
+    """Ensures we store a proper official full name (e.g. 'Frank Lampard') and never lowercase shorthand ('lampard')."""
+    cand = re.sub(r"\s+", " ", str(llm_full_name or "").strip())
+    base_tokens = {
+        tok.lower()
+        for tok in re.findall(r"[A-Za-zÀ-ÖØ-öø-ÿ'-]{2,}", f"{resolved_name} {fallback_name}")
+    }
+    if cand and 3 <= len(cand) <= 55 and re.match(r"^[A-Za-zÀ-ÖØ-öø-ÿ][A-Za-zÀ-ÖØ-öø-ÿ' .-]+$", cand):
+        cand_tokens = {tok.lower() for tok in re.findall(r"[A-Za-zÀ-ÖØ-öø-ÿ'-]{2,}", cand)}
+        # Sanity guard: LLM fullName must share at least one name token with the query/resolved name
+        if not base_tokens or (cand_tokens & base_tokens):
+            if cand == cand.lower():
+                cand = cand.title()
+            return cand
+    chosen = (resolved_name or fallback_name or "").strip()
+    if chosen == chosen.lower() or chosen == chosen.upper():
+        return chosen.title()
+    return chosen
+
+
 # ==================== OPENROUTER BEHAVIORAL SYNTHESIS ====================
 
 SYSTEM_PROMPT = """You are PitchSignal, an elite football (soccer) behavioral intelligence analyst advising sporting directors and chief scouts.
-You are given a deep multi-source corpus (10-18 verified public interviews, YouTube press conferences, post-match clips, and direct press Q&As).
+You are given a deep multi-source corpus (10-18 verified public interviews, YouTube press conferences, post-match clips, and direct press Q&As) plus live current-season bio verification sources.
 
 STRICT INTEGRITY RULES:
-1. ZERO FABRICATION: Every quote in `evidence`, every event in `incidents`, and every `url` MUST come verbatim from the provided `VERIFIED INTERVIEW & PRESS SOURCES`. NEVER invent URLs, never invent quotes, never use search URLs.
+1. ZERO FABRICATION: Every quote in `evidence`, every event in `incidents`, and every `url` MUST come verbatim from the provided `VERIFIED INTERVIEW & PRESS SOURCES` (do NOT put bio/Wikipedia/Transfermarkt links into `evidence`). NEVER invent URLs, never invent quotes, never use search URLs.
 2. DEEP EVIDENCE COVERAGE: Extract **8 to 12** of the strongest, most revealing verbatim quotes spanning DIFFERENT sources (prioritize recent post-match interviews, YouTube PKs with `[MM:SS]` timestamps, official club Q&As, and defeat/pressure reactions). Avoid repeating the same quote twice.
 3. REAL TIMESTAMPS: When a YouTube transcript contains `[5:44]` near the quote, output `"timestamp": "05:44"`.
 4. NO FAKE INCIDENTS: Only add entries to `incidents` if a real controversy, disciplinary event, public clash, or criticism storm is explicitly documented in the provided sources. Otherwise return `"incidents": []`.
-5. ACCURATE CURRENT BIO: Always check publication dates (especially 2025/2026 sources) to report the player's ACTUAL current club, league, position, age, and nationality.
+5. CANONICAL FULL NAME & LIVE CURRENT-SEASON BIO (CRITICAL):
+   - Always output `"fullName"` as the player's official full first and last name with proper capitalization (e.g. `"Florian Wirtz"`, `"Jamal Musiala"`, even if the input was only `"wirtz"` or `"musiala"`).
+   - Check `TODAY_DATE`, `CURRENT_SEASON`, and `LIVE_BIO_VERIFICATION_SOURCES` to determine the player's ACTUAL current club, the ACTUAL league that club plays in RIGHT NOW during `CURRENT_SEASON` (accounting for recent promotions, relegations, and transfers), current age as of `TODAY_DATE`, position, and nationality. NEVER rely on stale 2024/2025 training memory when live sources show a transfer or promotion.
 6. ANCHORED TELEMETRY: Use the provided deterministic `CORPUS_TELEMETRY` (`observedWeRatio`) as an anchor when calibrating `lexicon.weRatio`.
 7. BILINGUAL OUTPUT: Provide all narrative fields in BOTH English ("en") and German ("de"). Keep `quoteOriginal` verbatim in its original language, and provide `quoteTranslated` in English whenever `quoteOriginal` is non-English.
 8. HUMAN SCOUTING VOICE: Write like an experienced football scout in short, direct, natural sentences. NEVER use semicolons (;) or em-dashes (—) in `executiveSummary`, `greenFlags`, `redFlags`, `incidents`, or `signalNote`. Always end clauses cleanly with periods (.).
@@ -1017,8 +1176,9 @@ STRICT INTEGRITY RULES:
 
 REQUIRED JSON SCHEMA:
 {
-  "club": "Current club based on most recent source",
-  "league": "Current league",
+  "fullName": "Official full first and last name with proper capitalization e.g. Florian Wirtz",
+  "club": "Current club as of TODAY_DATE",
+  "league": "Actual league that club plays in during CURRENT_SEASON (verify recent promotions/relegations)",
   "position": "Short code e.g. ST, CB, CM, CDM, CAM, RW, LW, GK",
   "age": 23,
   "nationality": "3-letter code e.g. GER, SUI, ENG, FRA",
@@ -1136,8 +1296,16 @@ def call_openrouter(messages: list[dict], max_tokens: int = 8000) -> tuple[dict 
     return None, last_err
 
 
-def synthesize_dossier(player_name: str, discovered_sources: list[dict], existing_dossier: dict | None = None) -> tuple[dict | None, str | None]:
+def synthesize_dossier(
+    player_name: str,
+    discovered_sources: list[dict],
+    existing_dossier: dict | None = None,
+    bio_context: dict | None = None,
+) -> tuple[dict | None, str | None]:
     telemetry = compute_corpus_telemetry(discovered_sources)
+    today_str, season_str = get_current_season_label()
+    resolved_name = (bio_context or {}).get("resolvedName") or player_name.strip()
+    bio_sources = (bio_context or {}).get("bioSources") or []
 
     # Compact payload per source so 18 sources fit cleanly & fast inside context window
     prompt_sources = [
@@ -1156,13 +1324,20 @@ def synthesize_dossier(player_name: str, discovered_sources: list[dict], existin
     ]
 
     user_prompt = (
-        f"PLAYER TO PROFILE: {player_name}\n"
+        f"TODAY_DATE: {today_str}\n"
+        f"CURRENT_SEASON: {season_str}\n"
+        f"PLAYER TO PROFILE: {resolved_name} (original user input: {player_name.strip()})\n"
         f"CORPUS_TELEMETRY: {json.dumps(telemetry, ensure_ascii=False)}\n\n"
     )
+    if bio_sources:
+        user_prompt += (
+            f"LIVE_BIO_VERIFICATION_SOURCES (use ONLY for official fullName, actual current club, current {season_str} league after promotions/relegations, age, position & nationality — NEVER put these URLs into `evidence`):\n"
+            f"{json.dumps(bio_sources, ensure_ascii=False)}\n\n"
+        )
     if existing_dossier:
         user_prompt += (
-            "EXISTING PROFILE SUMMARY (merge new delta sources into this profile while keeping verified insights):\n"
-            f"{json.dumps({'club': existing_dossier.get('club'), 'traits': existing_dossier.get('traits'), 'executiveSummary': existing_dossier.get('executiveSummary')}, ensure_ascii=False)}\n\n"
+            "EXISTING PROFILE SUMMARY (merge new delta sources into this profile while updating club/league/fullName if live sources show a change):\n"
+            f"{json.dumps({'club': existing_dossier.get('club'), 'league': existing_dossier.get('league'), 'traits': existing_dossier.get('traits'), 'executiveSummary': existing_dossier.get('executiveSummary')}, ensure_ascii=False)}\n\n"
         )
     user_prompt += (
         f"VERIFIED INTERVIEW & PRESS SOURCES ({len(prompt_sources)} total — extract 8-12 strongest distinct verbatim quotes across these sources):\n"
@@ -1176,7 +1351,8 @@ def synthesize_dossier(player_name: str, discovered_sources: list[dict], existin
     if err or not isinstance(raw, dict):
         return None, err or "Empty synthesis response"
 
-    player_id = slugify(player_name)
+    canonical_name = _pick_canonical_name(raw.get("fullName"), resolved_name, player_name)
+    player_id = slugify(canonical_name)
     valid_sources_by_url = {s["url"]: s for s in discovered_sources}
 
     traits_in = raw.get("traits") or {}
@@ -1347,8 +1523,8 @@ def synthesize_dossier(player_name: str, discovered_sources: list[dict], existin
 
     dossier = {
         "id": player_id,
-        "name": player_name.strip(),
-        "initials": make_initials(player_name),
+        "name": canonical_name,
+        "initials": make_initials(canonical_name),
         "club": str(raw.get("club") or "Club Verified via Media")[:80],
         "league": str(raw.get("league") or "Professional Football")[:60],
         "position": str(raw.get("position") or "MF")[:6].upper(),
@@ -1524,6 +1700,31 @@ class SupabaseStore:
             headers=self._headers(),
         )
         return self._row_to_dossier(rows[0], src_rows if st2 == 200 and isinstance(src_rows, list) else [])
+
+    def find_player_by_name(self, raw_name: str) -> dict | None:
+        if not self.configured or not raw_name.strip():
+            return None
+        exact = self.get_player(slugify(raw_name))
+        if exact:
+            return exact
+        q_tokens = [tok.lower() for tok in re.findall(r"[A-Za-zÀ-ÖØ-öø-ÿ'-]{2,}", raw_name)]
+        if not q_tokens:
+            return None
+        pattern = urllib.parse.quote(f"*{q_tokens[-1]}*", safe="")
+        st, rows = http_json_request(
+            f"{self.url}/rest/v1/players?name=ilike.{pattern}&select=id,name&limit=6",
+            headers=self._headers(),
+        )
+        if st != 200 or not isinstance(rows, list):
+            return None
+        matches = []
+        for r in rows:
+            name_tokens = [tok.lower() for tok in re.findall(r"[A-Za-zÀ-ÖØ-öø-ÿ'-]{2,}", r.get("name") or "")]
+            if all(qt in name_tokens for qt in q_tokens):
+                matches.append(r["id"])
+        if len(matches) == 1:
+            return self.get_player(matches[0])
+        return None
 
     def upsert_dossier(self, dossier: dict) -> str | None:
         if not self.configured:

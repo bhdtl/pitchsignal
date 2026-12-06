@@ -4,7 +4,14 @@ from http.server import BaseHTTPRequestHandler
 
 sys.path.insert(0, os.path.dirname(__file__))
 from _coach_lib import CoachStore, discover_coach_sources, synthesize_coach_dossier
-from _lib import get_openrouter_key, get_tavily_key, read_json_body, send_json, slugify
+from _lib import (
+    fetch_live_entity_bio,
+    get_openrouter_key,
+    get_tavily_key,
+    read_json_body,
+    send_json,
+    slugify,
+)
 
 
 class handler(BaseHTTPRequestHandler):
@@ -21,11 +28,12 @@ class handler(BaseHTTPRequestHandler):
             send_json(self, 503, {"error": "Live API keys are missing."})
             return
 
-        coach_id = slugify(coach_name)
+        requested_id = slugify(coach_name)
         store = CoachStore()
 
+        # 1. Serve cached fresh coach profile (exact ID or unambiguous full-name match)
         if store.configured and not force_refresh:
-            cached = store.get_coach(coach_id)
+            cached = store.find_coach_by_name(coach_name)
             if cached and cached.get("freshness") == "fresh":
                 send_json(
                     self,
@@ -38,25 +46,66 @@ class handler(BaseHTTPRequestHandler):
                 )
                 return
 
-        discovered = discover_coach_sources(coach_name)
+        # 2. Fast Live Entity Resolution + Current-Season Club/League Bio Verification
+        bio_context = fetch_live_entity_bio(coach_name, role="coach")
+        search_name = bio_context.get("resolvedName") or coach_name
+
+        # Re-check cache after resolving shorthand (e.g. "lampard" -> "Frank Lampard")
+        resolved_id = slugify(search_name)
+        if store.configured and not force_refresh and resolved_id != requested_id:
+            cached_resolved = store.get_coach(resolved_id)
+            if cached_resolved and cached_resolved.get("freshness") == "fresh":
+                send_json(
+                    self,
+                    200,
+                    {
+                        "cached": True,
+                        "persisted": True,
+                        "coach": cached_resolved,
+                    },
+                )
+                return
+
+        # 3. 5-Lane Press Conference & Leadership Discovery using canonical full name
+        discovered = discover_coach_sources(search_name)
+        if not discovered and search_name.lower() != coach_name.lower():
+            discovered = discover_coach_sources(coach_name)
         if not discovered:
             send_json(
                 self,
                 404,
                 {
-                    "error": f"No press conferences or leadership interviews found for '{coach_name}'.",
+                    "error": f"No press conferences or leadership interviews found for '{search_name}'.",
                 },
             )
             return
 
-        coach, err = synthesize_coach_dossier(coach_name, discovered)
+        # 4. Synthesize with canonical fullName + live current-season club & league verification
+        coach, err = synthesize_coach_dossier(coach_name, discovered, bio_context=bio_context)
         if err or not coach:
             send_json(self, 502, {"error": err or "Coach analysis failed."})
             return
 
+        # 5. Persist & automatically clean up legacy shorthand IDs (e.g. "lampard" -> "frank-lampard")
         db_err = None
+        replaced_id = None
         if store.configured:
             db_err = store.upsert_coach(coach)
+            if not db_err:
+                candidates_to_clean = []
+                if requested_id and requested_id != coach["id"]:
+                    candidates_to_clean.append(requested_id)
+                last_slug = slugify(coach["name"].split()[-1])
+                if last_slug and last_slug != coach["id"] and last_slug not in candidates_to_clean:
+                    candidates_to_clean.append(last_slug)
+                for old_id in candidates_to_clean:
+                    old_row = store.get_coach(old_id)
+                    if old_row and (
+                        old_id == requested_id
+                        or len((old_row.get("name") or "").strip().split()) == 1
+                    ):
+                        store.delete_coach(old_id)
+                        replaced_id = old_id
 
         send_json(
             self,
@@ -65,6 +114,7 @@ class handler(BaseHTTPRequestHandler):
                 "cached": False,
                 "persisted": bool(store.configured and not db_err),
                 "dbWarning": db_err,
+                "replacedId": replaced_id,
                 "discoveredCount": len(discovered),
                 "coach": coach,
             },

@@ -6,6 +6,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 from _lib import (
     SupabaseStore,
     discover_player_sources,
+    fetch_live_entity_bio,
     get_openrouter_key,
     get_tavily_key,
     read_json_body,
@@ -38,12 +39,12 @@ class handler(BaseHTTPRequestHandler):
             )
             return
 
-        player_id = slugify(player_name)
+        requested_id = slugify(player_name)
         store = SupabaseStore()
 
-        # 1. Serve cached fresh dossier from Supabase if available
+        # 1. Serve cached fresh dossier from Supabase (exact ID or unambiguous full-name match)
         if store.configured and not force_refresh:
-            cached = store.get_player(player_id)
+            cached = store.find_player_by_name(player_name)
             if cached and cached.get("freshness") == "fresh":
                 send_json(
                     self,
@@ -56,39 +57,77 @@ class handler(BaseHTTPRequestHandler):
                 )
                 return
 
-        # 2. Automated Multi-Source Discovery (YouTube + Press)
-        discovered = discover_player_sources(player_name)
+        # 2. Fast Live Entity Resolution + Current-Season Club/League Bio Verification
+        bio_context = fetch_live_entity_bio(player_name, role="player")
+        search_name = bio_context.get("resolvedName") or player_name
+
+        # Check cache again if short input (e.g. "wirtz") resolved to full name ("Florian Wirtz")
+        resolved_id = slugify(search_name)
+        if store.configured and not force_refresh and resolved_id != requested_id:
+            cached_resolved = store.get_player(resolved_id)
+            if cached_resolved and cached_resolved.get("freshness") == "fresh":
+                send_json(
+                    self,
+                    200,
+                    {
+                        "cached": True,
+                        "persisted": True,
+                        "dossier": cached_resolved,
+                    },
+                )
+                return
+
+        # 3. Automated Multi-Source Discovery (YouTube + Press) using canonical full name
+        discovered = discover_player_sources(search_name)
+        if not discovered and search_name.lower() != player_name.lower():
+            discovered = discover_player_sources(player_name)
         if not discovered:
             send_json(
                 self,
                 404,
                 {
-                    "error": f"No public interviews or press sources found for '{player_name}'. Check spelling or try adding a custom source.",
+                    "error": f"No public interviews or press sources found for '{search_name}'. Check spelling or try adding a custom source.",
                 },
             )
             return
 
-        # 3. OpenRouter Structured Behavioral Synthesis
-        dossier, err = synthesize_dossier(player_name, discovered)
+        # 4. OpenRouter Structured Behavioral Synthesis with Live Bio + Season Anchor
+        dossier, err = synthesize_dossier(player_name, discovered, bio_context=bio_context)
         if err or not dossier:
             send_json(self, 502, {"error": err or "Behavioral synthesis failed."})
             return
 
-        # 4. Persist to Supabase (if configured)
+        # 5. Persist to Supabase & automatically clean up old shorthand IDs (e.g. "wirtz" -> "florian-wirtz")
         db_err = None
+        replaced_id = None
         if store.configured:
             db_err = store.upsert_dossier(dossier)
-            if not db_err and dossier.get("riskLevel") == "high":
-                store.create_alert(
-                    dossier["id"],
-                    dossier["name"],
-                    "high",
-                    "REPORT",
-                    {
-                        "en": f"Elevated media & impulsivity risk flagged ({dossier['traits']['volatility']}/100).",
-                        "de": f"Erhöhtes Medien- und Impulsivitätsrisiko erkannt ({dossier['traits']['volatility']}/100).",
-                    },
-                )
+            if not db_err:
+                candidates_to_clean = []
+                if requested_id and requested_id != dossier["id"]:
+                    candidates_to_clean.append(requested_id)
+                last_slug = slugify(dossier["name"].split()[-1])
+                if last_slug and last_slug != dossier["id"] and last_slug not in candidates_to_clean:
+                    candidates_to_clean.append(last_slug)
+                for old_id in candidates_to_clean:
+                    old_row = store.get_player(old_id)
+                    if old_row and (
+                        old_id == requested_id
+                        or len((old_row.get("name") or "").strip().split()) == 1
+                    ):
+                        store.delete_player(old_id)
+                        replaced_id = old_id
+                if dossier.get("riskLevel") == "high":
+                    store.create_alert(
+                        dossier["id"],
+                        dossier["name"],
+                        "high",
+                        "REPORT",
+                        {
+                            "en": f"Elevated media & impulsivity risk flagged ({dossier['traits']['volatility']}/100).",
+                            "de": f"Erhöhtes Medien- und Impulsivitätsrisiko erkannt ({dossier['traits']['volatility']}/100).",
+                        },
+                    )
 
         send_json(
             self,
@@ -97,6 +136,7 @@ class handler(BaseHTTPRequestHandler):
                 "cached": False,
                 "persisted": bool(store.configured and not db_err),
                 "dbWarning": db_err,
+                "replacedId": replaced_id,
                 "discoveredCount": len(discovered),
                 "dossier": dossier,
             },
