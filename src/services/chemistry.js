@@ -126,7 +126,17 @@ export function extractClubsFromData(players, coaches) {
 
   function ensureClub(rawClub, league, fromCoach = false) {
     const clean = (rawClub || '').trim();
-    if (!clean || clean.toLowerCase().includes('unknown') || clean.toLowerCase().includes('verified via')) {
+    const low = clean.toLowerCase();
+    if (
+      !clean ||
+      low.includes('unknown') ||
+      low.includes('verified via') ||
+      low === 'free agent' ||
+      low === 'vereinslos' ||
+      low === 'unattached' ||
+      low === 'without club' ||
+      low === 'none'
+    ) {
       return null;
     }
     const key = normalizeClubKey(clean);
@@ -152,7 +162,11 @@ export function extractClubsFromData(players, coaches) {
     return clubMap.get(key);
   }
 
-  for (const c of coaches || []) {
+  // Sort coaches newest-verified first so if an ex-coach was ever stale, the latest verified head coach wins
+  const sortedCoaches = [...(coaches || [])].sort((a, b) =>
+    String(b.lastCheckedAt || '').localeCompare(String(a.lastCheckedAt || ''))
+  );
+  for (const c of sortedCoaches) {
     const entry = ensureClub(c.club, c.league, true);
     if (entry && !entry.coach) entry.coach = c;
   }
