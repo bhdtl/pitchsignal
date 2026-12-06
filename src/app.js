@@ -53,7 +53,10 @@ const state = {
   dossierUi: {
     timeframe: 'all',
     sourceFilter: 'all',
+    contextFilter: 'all',
     traitFilter: '',
+    showAllQuotes: false,
+    showRegistry: false,
     syncing: false,
   },
   modal: null, // null | 'cmd' | 'add-source'
@@ -96,13 +99,16 @@ function openPlayer(id) {
   state.activeView = 'dossier';
   state.dossierUi.traitFilter = '';
   state.dossierUi.sourceFilter = 'all';
+  state.dossierUi.contextFilter = 'all';
+  state.dossierUi.showAllQuotes = false;
+  state.dossierUi.showRegistry = false;
   state.modal = null;
   state.cmdQuery = '';
   render();
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
-async function runDiscoveryScan(rawName) {
+async function runDiscoveryScan(rawName, forceRefresh = false) {
   const name = rawName.trim();
   if (!name || state.discovery.scanning) return;
 
@@ -122,7 +128,7 @@ async function runDiscoveryScan(rawName) {
   ];
 
   try {
-    const res = await analyzePlayerLive(name, false);
+    const res = await analyzePlayerLive(name, forceRefresh);
     timers.forEach(clearTimeout);
 
     if (res.ok && res.data?.dossier) {
@@ -370,6 +376,29 @@ document.addEventListener('click', (e) => {
   if (action === 'filter-source') {
     state.dossierUi.sourceFilter = actionEl.dataset.val;
     render();
+    return;
+  }
+
+  if (action === 'filter-context') {
+    state.dossierUi.contextFilter = actionEl.dataset.val;
+    render();
+    return;
+  }
+
+  if (action === 'toggle-all-quotes') {
+    state.dossierUi.showAllQuotes = !state.dossierUi.showAllQuotes;
+    render();
+    return;
+  }
+
+  if (action === 'toggle-registry') {
+    state.dossierUi.showRegistry = !state.dossierUi.showRegistry;
+    render();
+    return;
+  }
+
+  if (action === 'deep-rescan') {
+    runDiscoveryScan(actionEl.dataset.name, true);
     return;
   }
 

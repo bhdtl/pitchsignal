@@ -1,3 +1,4 @@
+import concurrent.futures
 import hashlib
 import json
 import os
@@ -18,7 +19,6 @@ FRESHNESS_STALE_DAYS = 14
 
 def _clean_env_val(raw: str | None) -> str:
     val = (raw or "").strip()
-    # Strip accidental surrounding quotes ("..." or '...') pasted into Vercel dashboard
     while len(val) >= 2 and ((val[0] == '"' and val[-1] == '"') or (val[0] == "'" and val[-1] == "'")):
         val = val[1:-1].strip()
     return val
@@ -55,6 +55,10 @@ def get_tavily_key() -> str:
     return m.group(0) if m else val
 
 
+def get_youtube_api_key() -> str:
+    return get_env_any("YOUTUBE_API_KEY", "YOUTUBE_DATA_API_KEY")
+
+
 def get_supabase_url() -> str:
     url = get_env_any("SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_URL", "VITE_SUPABASE_URL")
     m = re.search(r"https://[A-Za-z0-9.-]+", url)
@@ -77,6 +81,7 @@ def get_supabase_key() -> str:
         val = val[7:].strip()
     return _clean_env_val(val)
 
+
 EXCLUDED_PRESS_DOMAINS = [
     "youtube.com",
     "youtu.be",
@@ -97,8 +102,73 @@ EXCLUDED_PRESS_DOMAINS = [
     "fbref.com",
     "worldfootball.net",
     "soccerway.com",
-    "espn.com/soccer/player",
+    "imdb.com",
+    "pinterest.com",
 ]
+
+TIER1_PRIMARY_DOMAINS = (
+    "kicker.de",
+    "11freunde.de",
+    "sportschau.de",
+    "sportstudio",
+    "zdf.de",
+    "skysport.de",
+    "skysports.com",
+    "dazn.com",
+    "nytimes.com",
+    "theathletic.com",
+    "bbc.co.uk",
+    "bbc.com",
+    "theguardian.com",
+    "spiegel.de",
+    "faz.net",
+    "sueddeutsche.de",
+    "zeit.de",
+    "srf.ch",
+    "lequipe.fr",
+    "marca.com",
+    "as.com",
+    "dfb.de",
+    "bundesliga.com",
+    "uefa.com",
+    "fifa.com",
+    "eintracht.de",
+    "bvb.de",
+    "fcbayern.com",
+    "bayer04.de",
+    "vfb.de",
+    "rbleipzig.com",
+    "scfreiburg.com",
+    "tsg-hoffenheim.de",
+    "werder.de",
+    "vfl-wolfsburg.de",
+    "fc-union-berlin.de",
+    "liverpoolfc.com",
+    "arsenal.com",
+    "mancity.com",
+    "chelseafc.com",
+    "manutd.com",
+    "realmadrid.com",
+    "fcbarcelona.com",
+    "psg.fr",
+    "bscyb.ch",
+)
+
+LOW_PRIORITY_AGGREGATORS = (
+    "90min.de",
+    "90min.com",
+    "fussballtransfers.com",
+    "sport.de",
+    "onefootball.com",
+    "msn.com",
+    "yahoo.com",
+    "thesun.co.uk",
+    "dailymail.co.uk",
+    "mirror.co.uk",
+    "express.co.uk",
+    "caughtoffside.com",
+    "tribalfootball.com",
+)
 
 NOISE_TITLE_PATTERNS = [
     "how to pronounce",
@@ -125,8 +195,12 @@ NOISE_TITLE_PATTERNS = [
     "marktwerte",
     "market value",
     "transfer rumour",
-    "transfer news",
     "gerücht",
+    "live ticker",
+    "liveticker",
+    "aufstellung",
+    "starting xi",
+    "lineup",
 ]
 
 INTERVIEW_SIGNAL_KEYWORDS = [
@@ -141,6 +215,7 @@ INTERVIEW_SIGNAL_KEYWORDS = [
     "im gespräch",
     "spricht über",
     "speaks on",
+    "speaks to",
     "opens up",
     "talks about",
     "q&a",
@@ -159,6 +234,10 @@ INTERVIEW_SIGNAL_KEYWORDS = [
     "fordert",
     "kritisiert",
     "entschuldigt",
+    "vorstellung",
+    "reaktion",
+    "stimmen zum spiel",
+    "statement",
 ]
 
 
@@ -232,7 +311,7 @@ def read_json_body(handler) -> dict:
 
 
 def http_json_request(url: str, method: str = "GET", headers: dict | None = None, body: dict | None = None, timeout: int = 35):
-    req_headers = {"Accept": "application/json", "User-Agent": "PitchSignal/1.0"}
+    req_headers = {"Accept": "application/json", "User-Agent": "PitchSignal/2.0"}
     if headers:
         req_headers.update(headers)
     data = None
@@ -291,7 +370,7 @@ def extract_first_timestamp(text: str) -> str | None:
     return m.group(1) if m else None
 
 
-def fetch_youtube_transcript(video_id: str, max_chars: int = 2800) -> tuple[str, str]:
+def fetch_youtube_transcript(video_id: str, max_chars: int = 2400) -> tuple[str, str]:
     try:
         from youtube_transcript_api import YouTubeTranscriptApi
     except Exception:
@@ -339,7 +418,47 @@ def fetch_youtube_transcript(video_id: str, max_chars: int = 2800) -> tuple[str,
     return "\n".join(lines), first_ts
 
 
-# ==================== TAVILY HIGH-PRECISION INTERVIEW DISCOVERY ====================
+def youtube_data_api_search(player_name: str, days: int | None = None) -> list[dict]:
+    """Optional plug-and-play YouTube Data API v3 lane when YOUTUBE_API_KEY is configured."""
+    yt_key = get_youtube_api_key()
+    if not yt_key:
+        return []
+    params = {
+        "part": "snippet",
+        "q": f'"{player_name}" interview OR Pressekonferenz OR "post match"',
+        "type": "video",
+        "videoDuration": "medium",
+        "order": "relevance",
+        "maxResults": "8",
+        "key": yt_key,
+    }
+    if days:
+        after_dt = datetime.now(timezone.utc).timestamp() - days * 86400
+        params["publishedAfter"] = datetime.fromtimestamp(after_dt, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    url = f"https://www.googleapis.com/youtube/v3/search?{urllib.parse.urlencode(params)}"
+    status, data = http_json_request(url, method="GET", timeout=15)
+    if status != 200 or not isinstance(data, dict):
+        return []
+
+    out = []
+    for item in data.get("items") or []:
+        vid = (item.get("id") or {}).get("videoId")
+        snip = item.get("snippet") or {}
+        if not vid:
+            continue
+        out.append({
+            "url": f"https://www.youtube.com/watch?v={vid}",
+            "title": snip.get("title") or "",
+            "content": f"## Channel: {snip.get('channelTitle') or 'YouTube'}\nPosted: {(snip.get('publishedAt') or '')[:10]}\n{snip.get('description') or ''}",
+            "published_date": (snip.get("publishedAt") or "")[:10],
+            "score": 0.72,
+            "_lane": "yt_api",
+        })
+    return out
+
+
+# ==================== 5-LANE PARALLEL DEEP DISCOVERY ENGINE ====================
 
 def tavily_search(
     query: str,
@@ -348,6 +467,7 @@ def tavily_search(
     exclude_domains: list[str] | None = None,
     include_raw_content: bool = False,
     days: int | None = None,
+    search_depth: str = "advanced",
 ) -> list[dict]:
     api_key = get_tavily_key()
     if not api_key:
@@ -356,7 +476,7 @@ def tavily_search(
     payload = {
         "api_key": api_key,
         "query": query,
-        "search_depth": "advanced",
+        "search_depth": search_depth,
         "max_results": max_results,
         "include_raw_content": include_raw_content,
     }
@@ -367,7 +487,7 @@ def tavily_search(
     if days:
         payload["days"] = days
 
-    status, data = http_json_request("https://api.tavily.com/search", method="POST", body=payload, timeout=30)
+    status, data = http_json_request("https://api.tavily.com/search", method="POST", body=payload, timeout=24)
     if status != 200 or not isinstance(data, dict):
         return []
     return data.get("results", []) or []
@@ -376,7 +496,7 @@ def tavily_search(
 def _is_noise_item(title: str, url: str) -> bool:
     t_low = (title or "").lower()
     u_low = (url or "").lower()
-    if any(bad in u_low for bad in ["/shorts/", "/results?", "/discover/", "/channel/", "/@", "/playlist"]):
+    if any(bad in u_low for bad in ["/shorts/", "/results?", "/discover/", "/channel/", "/@", "/playlist", "/live/"]):
         return True
     if any(pat in t_low for pat in NOISE_TITLE_PATTERNS):
         return True
@@ -388,11 +508,9 @@ def _has_interview_signal(title: str, url: str, content: str, is_youtube: bool) 
     if any(kw in hay for kw in INTERVIEW_SIGNAL_KEYWORDS):
         return True
     if is_youtube:
-        # Accept YouTube video if we have actual spoken transcript timestamps
         if re.search(r"\[\d{1,2}:\d{2}\]", content or ""):
             return True
         return False
-    # For press articles, require direct quotation marks if title/URL didn't say interview/PK
     if any(q in (content or "") for q in ['„', '“', '"', '»']):
         return True
     return False
@@ -411,141 +529,309 @@ def _extract_posted_date(content: str, fallback_date: str) -> str:
         return m.group(1)
     if fallback_date and len(fallback_date) >= 10:
         return fallback_date[:10]
-    return datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    return ""
+
+
+def _is_within_12m(date_str: str) -> bool:
+    if not date_str or len(date_str) < 4:
+        return False
+    try:
+        dt = datetime.strptime(date_str[:10], "%Y-%m-%d").replace(tzinfo=timezone.utc)
+        return (datetime.now(timezone.utc) - dt).days <= 380
+    except Exception:
+        return date_str[:4] >= str(datetime.now(timezone.utc).year - 1)
+
+
+def _title_tokens(title: str) -> set[str]:
+    words = re.findall(r"[a-zA-ZäöüÄÖÜß0-9]{4,}", (title or "").lower())
+    stop = {"interview", "pressekonferenz", "press", "conference", "football", "bundesliga", "nach", "spiel", "with", "about", "über", "dass", "sich"}
+    return {w for w in words if w not in stop}
+
+
+def _is_near_duplicate_title(title: str, existing_token_sets: list[set[str]]) -> bool:
+    toks = _title_tokens(title)
+    if len(toks) < 3:
+        return False
+    for other in existing_token_sets:
+        if not other:
+            continue
+        inter = len(toks & other)
+        union = len(toks | other)
+        if union > 0 and (inter / union) >= 0.62:
+            return True
+    return False
+
+
+def _source_quality_rank(base_score: float, host: str, is_yt: bool, has_ts: bool, within_12m: bool, lane: str) -> tuple[float, str]:
+    rank = base_score
+    tier = "standard"
+
+    if any(dom in host for dom in TIER1_PRIMARY_DOMAINS):
+        rank += 0.24
+        tier = "primary"
+    elif is_yt and has_ts:
+        rank += 0.22
+        tier = "primary"
+    elif any(agg in host for agg in LOW_PRIORITY_AGGREGATORS):
+        rank -= 0.24
+        tier = "aggregator"
+
+    if within_12m:
+        rank += 0.14
+    if lane in ("yt_recent", "press_recent", "friction"):
+        rank += 0.06
+    return round(rank, 3), tier
 
 
 def discover_player_sources(player_name: str, days: int | None = None, exclude_urls: set[str] | None = None) -> list[dict]:
-    """Discovers ONLY high-signal YouTube interviews/PKs and press interviews with verbatim quotes."""
+    """5-lane parallel deep discovery engine yielding 14-18 ranked, deduplicated, high-signal sources."""
     exclude = {u.strip().lower() for u in (exclude_urls or set()) if u}
-    seen = set(exclude)
     last_name = player_name.strip().split()[-1].lower()
+    recent_days = days if days else 365
 
-    # 1. Dedicated YouTube interview & press conference discovery (advanced extracts transcripts!)
-    yt_results = tavily_search(
-        f'"{player_name}" interview OR Pressekonferenz OR "post match" OR "press conference" OR Sky OR DAZN',
-        max_results=8,
-        include_domains=["youtube.com", "youtu.be"],
-        include_raw_content=False,
-        days=days,
-    )
+    # Run all discovery lanes in parallel to maximize depth while keeping latency ~4-6s!
+    lane_specs = [
+        (
+            "yt_recent",
+            lambda: tavily_search(
+                f'"{player_name}" interview OR "post match" OR "nach dem spiel" OR Sky OR DAZN OR Sportschau',
+                max_results=8,
+                include_domains=["youtube.com", "youtu.be"],
+                include_raw_content=False,
+                days=recent_days,
+            ),
+        ),
+        (
+            "yt_pk_deep",
+            lambda: tavily_search(
+                f'"{player_name}" Pressekonferenz OR "press conference" OR Interview OR Podcast OR Sportstudio',
+                max_results=8,
+                include_domains=["youtube.com", "youtu.be"],
+                include_raw_content=False,
+                days=days,
+            ),
+        ),
+        (
+            "press_recent",
+            lambda: tavily_search(
+                f'"{player_name}" interview OR "nach dem spiel" OR "post match" OR "mixed zone" OR "erklärte"',
+                max_results=8,
+                exclude_domains=EXCLUDED_PRESS_DOMAINS,
+                include_raw_content=True,
+                days=recent_days,
+            ),
+        ),
+        (
+            "press_longform",
+            lambda: tavily_search(
+                f'"{player_name}" "im Interview" OR "interview" OR "speaks to" OR "opens up" OR kicker OR 11Freunde',
+                max_results=8,
+                exclude_domains=EXCLUDED_PRESS_DOMAINS,
+                include_raw_content=True,
+                days=days,
+            ),
+        ),
+        (
+            "friction",
+            lambda: tavily_search(
+                f'"{player_name}" Niederlage OR Kritik OR Frust OR Kontroverse OR Auswechslung OR "after defeat" OR "frustrated"',
+                max_results=6,
+                exclude_domains=EXCLUDED_PRESS_DOMAINS,
+                include_raw_content=False,
+                days=days,
+            ),
+        ),
+    ]
 
-    # 2. Dedicated Press / Official Club Interview discovery (with full markdown text!)
-    press_results = tavily_search(
-        f'"{player_name}" interview OR "im Interview" OR Pressekonferenz OR "speaks on" OR "post match"',
-        max_results=8,
-        exclude_domains=EXCLUDED_PRESS_DOMAINS,
-        include_raw_content=True,
-        days=days,
-    )
+    if get_youtube_api_key():
+        lane_specs.append(("yt_api", lambda: youtube_data_api_search(player_name, days=days)))
 
-    verified_yt = []
-    verified_press = []
+    lane_results: list[tuple[str, dict]] = []
+    with concurrent.futures.ThreadPoolExecutor(max_workers=len(lane_specs)) as ex:
+        fut_map = {ex.submit(fn): lane_name for lane_name, fn in lane_specs}
+        for fut in concurrent.futures.as_completed(fut_map):
+            lane_name = fut_map[fut]
+            try:
+                items = fut.result() or []
+                for it in items:
+                    lane_results.append((lane_name, it))
+            except Exception:
+                continue
 
-    for item in yt_results:
+    yt_candidates = []
+    press_candidates = []
+    seen_urls = set(exclude)
+
+    for lane_name, item in lane_results:
         url = (item.get("url") or "").strip()
-        score = float(item.get("score") or 0)
-        title = (item.get("title") or "").strip()
-        content = (item.get("content") or "").strip()
-
-        if not url or url.lower() in seen or score < 0.45:
+        if not url:
             continue
         yt_id = extract_youtube_id(url)
-        if not yt_id:
-            continue
-        if _is_noise_item(title, url):
-            continue
-        if last_name not in f"{title} {content}".lower():
+        canonical_url = f"https://www.youtube.com/watch?v={yt_id}" if yt_id else url.split("#")[0]
+        url_key = canonical_url.lower()
+        if url_key in seen_urls:
             continue
 
-        # Prefer Tavily's transcript if present; enrich with youtube-transcript-api if missing
-        ts_from_tavily = extract_first_timestamp(content)
-        transcript_text = content
-        timestamp_label = ts_from_tavily or "VIDEO"
-
-        if not ts_from_tavily or len(content) < 400:
-            fetched_text, fetched_ts = fetch_youtube_transcript(yt_id, max_chars=2600)
-            if fetched_text:
-                transcript_text = f"{content}\n\n{fetched_text}".strip()
-                timestamp_label = fetched_ts
-
-        if not _has_interview_signal(title, url, transcript_text, is_youtube=True):
-            continue
-
-        seen.add(url.lower())
-        is_pk = any(k in title.lower() for k in ["pressekonferenz", "press conference", " pk", "pk "])
-        verified_yt.append({
-            "source_type": "pk" if is_pk else "youtube",
-            "outlet": _extract_yt_channel(content),
-            "title": title[:180],
-            "url": f"https://www.youtube.com/watch?v={yt_id}",
-            "published_date": _extract_posted_date(content, item.get("published_date") or ""),
-            "timestamp_label": timestamp_label,
-            "content": transcript_text[:3200],
-            "score": round(score, 2),
-        })
-        if len(verified_yt) >= 5:
-            break
-
-    for item in press_results:
-        url = (item.get("url") or "").strip()
         score = float(item.get("score") or 0)
         title = (item.get("title") or "").strip()
         snippet = (item.get("content") or "").strip()
         raw_text = (item.get("raw_content") or "").strip()
 
-        if not url or url.lower() in seen or score < 0.48:
-            continue
-        if extract_youtube_id(url):
-            continue
-        if _is_noise_item(title, url):
+        if _is_noise_item(title, canonical_url):
             continue
 
-        # Use clean excerpt of raw_content if available (captures full Q&A quotes from official club interviews!)
-        combined_text = raw_text[:3600] if len(raw_text) > len(snippet) else snippet[:2600]
-        if last_name not in f"{title} {combined_text}".lower():
-            continue
-        if not _has_interview_signal(title, url, combined_text, is_youtube=False):
-            continue
+        if yt_id:
+            if score < 0.42:
+                continue
+            if last_name not in f"{title} {snippet}".lower():
+                continue
+            ts = extract_first_timestamp(snippet)
+            if not _has_interview_signal(title, canonical_url, snippet, is_youtube=True):
+                continue
 
-        seen.add(url.lower())
-        parsed_host = urllib.parse.urlparse(url).netloc.replace("www.", "")
-        is_pk = any(k in f"{title} {url}".lower() for k in ["pressekonferenz", "press-conference", "press conference"])
-        verified_press.append({
-            "source_type": "pk" if is_pk else "press",
-            "outlet": parsed_host or "Press",
-            "title": title[:180],
-            "url": url,
-            "published_date": (item.get("published_date") or "")[:10] or datetime.now(timezone.utc).strftime("%Y-%m-%d"),
-            "timestamp_label": "ARTICLE",
-            "content": combined_text,
-            "score": round(score, 2),
-        })
-        if len(verified_press) >= 5:
+            seen_urls.add(url_key)
+            pub_date = _extract_posted_date(snippet, item.get("published_date") or "")
+            is_recent = _is_within_12m(pub_date) or lane_name == "yt_recent"
+            rank, tier = _source_quality_rank(score, "youtube.com", True, bool(ts), is_recent, lane_name)
+            is_pk = any(k in title.lower() for k in ["pressekonferenz", "press conference", " pk", "pk "])
+            yt_candidates.append({
+                "source_type": "pk" if is_pk else "youtube",
+                "outlet": _extract_yt_channel(snippet),
+                "title": title[:180],
+                "url": canonical_url,
+                "video_id": yt_id,
+                "published_date": pub_date or datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+                "within_12m": is_recent,
+                "timestamp_label": ts or "VIDEO",
+                "content": snippet[:2800],
+                "has_ts": bool(ts),
+                "tier": tier,
+                "lane": lane_name,
+                "rank": rank,
+            })
+        else:
+            if score < 0.46:
+                continue
+            combined = raw_text[:3200] if len(raw_text) > len(snippet) else snippet[:2400]
+            if last_name not in f"{title} {combined}".lower():
+                continue
+            if not _has_interview_signal(title, canonical_url, combined, is_youtube=False):
+                continue
+
+            seen_urls.add(url_key)
+            host = urllib.parse.urlparse(canonical_url).netloc.replace("www.", "").lower()
+            pub_date = (item.get("published_date") or "")[:10]
+            is_recent = _is_within_12m(pub_date) or lane_name == "press_recent"
+            rank, tier = _source_quality_rank(score, host, False, False, is_recent, lane_name)
+            is_pk = any(k in f"{title} {canonical_url}".lower() for k in ["pressekonferenz", "press-conference", "press conference"])
+            press_candidates.append({
+                "source_type": "pk" if is_pk else "press",
+                "outlet": host or "Press",
+                "title": title[:180],
+                "url": canonical_url,
+                "published_date": pub_date or datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+                "within_12m": is_recent,
+                "timestamp_label": "ARTICLE",
+                "content": combined,
+                "tier": tier,
+                "lane": lane_name,
+                "rank": rank,
+            })
+
+    # Sort by quality rank descending and deduplicate near-identical syndications
+    yt_candidates.sort(key=lambda x: x["rank"], reverse=True)
+    press_candidates.sort(key=lambda x: x["rank"], reverse=True)
+
+    dedup_tokens: list[set[str]] = []
+    selected_yt = []
+    for cand in yt_candidates:
+        if _is_near_duplicate_title(cand["title"], dedup_tokens):
+            continue
+        dedup_tokens.append(_title_tokens(cand["title"]))
+        selected_yt.append(cand)
+        if len(selected_yt) >= 8:
             break
 
-    return verified_yt + verified_press
+    selected_press = []
+    for cand in press_candidates:
+        if _is_near_duplicate_title(cand["title"], dedup_tokens):
+            continue
+        dedup_tokens.append(_title_tokens(cand["title"]))
+        selected_press.append(cand)
+        if len(selected_press) >= 10:
+            break
+
+    # Enrich YouTube videos missing inline transcripts in parallel (capped for speed)
+    to_enrich = [v for v in selected_yt if not v["has_ts"]][:4]
+    if to_enrich:
+        def _enrich_one(v):
+            txt, ts = fetch_youtube_transcript(v["video_id"], max_chars=2200)
+            if txt:
+                v["content"] = f"{v['content']}\n\n{txt}".strip()[:3000]
+                v["timestamp_label"] = ts
+                v["has_ts"] = True
+                v["tier"] = "primary"
+        with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:
+            list(ex.map(_enrich_one, to_enrich))
+
+    # Strip internal helper keys before returning
+    final_sources = []
+    for s in selected_yt + selected_press:
+        final_sources.append({
+            "source_type": s["source_type"],
+            "outlet": s["outlet"],
+            "title": s["title"],
+            "url": s["url"],
+            "published_date": s["published_date"],
+            "within_12m": s["within_12m"],
+            "timestamp_label": s["timestamp_label"],
+            "tier": s["tier"],
+            "lane": s["lane"],
+            "content": s["content"],
+        })
+    return final_sources
+
+
+def compute_corpus_telemetry(sources: list[dict]) -> dict:
+    """Deterministic pronoun & sample telemetry extracted directly from raw source corpus."""
+    corpus = " ".join(s.get("content", "") for s in sources)
+    we_matches = re.findall(r"\b(wir|uns|unser|unsere|unserer|we|us|our|ourselves|nous|notre)\b", corpus, flags=re.IGNORECASE)
+    i_matches = re.findall(r"\b(ich|mich|mir|mein|meine|i|me|my|myself|je|moi|mon)\b", corpus, flags=re.IGNORECASE)
+    total_pronouns = len(we_matches) + len(i_matches)
+    observed_we = round((len(we_matches) / total_pronouns) * 100) if total_pronouns >= 12 else None
+    recent_count = sum(1 for s in sources if s.get("within_12m"))
+    primary_count = sum(1 for s in sources if s.get("tier") == "primary")
+    return {
+        "totalSources": len(sources),
+        "recent12mCount": recent_count,
+        "primaryCount": primary_count,
+        "observedWeRatio": observed_we,
+        "pronounSampleSize": total_pronouns,
+    }
 
 
 # ==================== OPENROUTER BEHAVIORAL SYNTHESIS ====================
 
 SYSTEM_PROMPT = """You are PitchSignal, an elite football (soccer) behavioral intelligence analyst advising sporting directors and chief scouts.
-Your job is to synthesize verifiable public interviews, YouTube press conferences, and direct press Q&As into an objective, evidence-backed Communication & Character Dossier.
+You are given a deep multi-source corpus (10-18 verified public interviews, YouTube press conferences, post-match clips, and direct press Q&As).
 
 STRICT INTEGRITY RULES:
-1. ZERO FABRICATION: Every quote in `evidence`, every event in `incidents`, and every `url` MUST come verbatim from the provided `DISCOVERED PUBLIC SOURCES`. NEVER invent URLs, never invent quotes, never use search URLs.
-2. VERBATIM QUOTES ONLY: Extract actual spoken or printed words from the player in the provided sources. If a YouTube transcript contains timestamps like `[5:44]`, set `"timestamp": "05:44"`.
-3. NO FAKE INCIDENTS: If no genuine controversy, disciplinary issue, or heated media clash is explicitly documented in the provided sources, return `"incidents": []`. NEVER invent a controversy!
-4. ACCURATE PLAYER BIO: Extract the player's real current club, league, position, age, and nationality accurately from the provided sources (check publication dates to use the most recent club!).
-5. BILINGUAL OUTPUT: Provide all narrative fields in BOTH English ("en") and German ("de"). Keep `quoteOriginal` in the original spoken/written language, and provide `quoteTranslated` in English whenever `quoteOriginal` is not English.
-6. VALID JSON ONLY: Return strictly one valid JSON object matching the schema below.
+1. ZERO FABRICATION: Every quote in `evidence`, every event in `incidents`, and every `url` MUST come verbatim from the provided `VERIFIED INTERVIEW & PRESS SOURCES`. NEVER invent URLs, never invent quotes, never use search URLs.
+2. DEEP EVIDENCE COVERAGE: Extract **8 to 12** of the strongest, most revealing verbatim quotes spanning DIFFERENT sources (prioritize recent post-match interviews, YouTube PKs with `[MM:SS]` timestamps, official club Q&As, and defeat/pressure reactions). Avoid repeating the same quote twice.
+3. REAL TIMESTAMPS: When a YouTube transcript contains `[5:44]` near the quote, output `"timestamp": "05:44"`.
+4. NO FAKE INCIDENTS: Only add entries to `incidents` if a real controversy, disciplinary event, public clash, or criticism storm is explicitly documented in the provided sources. Otherwise return `"incidents": []`.
+5. ACCURATE CURRENT BIO: Always check publication dates (especially 2025/2026 sources) to report the player's ACTUAL current club, league, position, age, and nationality.
+6. ANCHORED TELEMETRY: Use the provided deterministic `CORPUS_TELEMETRY` (`observedWeRatio`) as an anchor when calibrating `lexicon.weRatio`.
+7. BILINGUAL OUTPUT: Provide all narrative fields in BOTH English ("en") and German ("de"). Keep `quoteOriginal` verbatim in its original language, and provide `quoteTranslated` in English whenever `quoteOriginal` is non-English.
+8. VALID JSON ONLY: Return strictly one valid JSON object matching the schema below.
 
 REQUIRED JSON SCHEMA:
 {
   "club": "Current club based on most recent source",
   "league": "Current league",
-  "position": "Short code e.g. ST, CB, CM, CDM, RW, LW, GK",
-  "age": 22,
-  "nationality": "3-letter code e.g. SUI, GER, ENG, FRA",
+  "position": "Short code e.g. ST, CB, CM, CDM, CAM, RW, LW, GK",
+  "age": 23,
+  "nationality": "3-letter code e.g. GER, SUI, ENG, FRA",
   "archetype": { "en": "2-3 WORD UPPERCASE ARCHETYPE", "de": "2-3 WORT GROSSBUCHSTABEN ARCHETYP" },
   "riskLevel": "low" | "moderate" | "high",
   "traits": {
@@ -561,8 +847,8 @@ REQUIRED JSON SCHEMA:
     "accountabilityIndex": 0-100,
     "directnessIndex": 0-100,
     "markers": {
-      "en": ["3-5 real phrases or themes actually used by the player"],
-      "de": ["3-5 echte Phrasen oder Themen des Spielers"]
+      "en": ["4-5 real recurring phrases or themes actually used by the player"],
+      "de": ["4-5 echte wiederkehrende Phrasen oder Themen des Spielers"]
     }
   },
   "contextEmotionality": {
@@ -570,9 +856,9 @@ REQUIRED JSON SCHEMA:
     "loss": { "composure": 0-100, "intensity": 0-100 },
     "pressure": { "composure": 0-100, "intensity": 0-100 }
   },
-  "executiveSummary": { "en": "3-4 crisp, specific sentences referencing real career context & speech style", "de": "3-4 präzise Sätze mit echtem Kontext & Sprachstil" },
-  "greenFlags": { "en": ["2-3 concrete evidence-backed strengths"], "de": ["2-3 konkrete belegte Stärken"] },
-  "redFlags": { "en": ["1-2 honest watchpoints or data gaps"], "de": ["1-2 ehrliche Beobachtungspunkte oder Datenlücken"] },
+  "executiveSummary": { "en": "3-4 crisp, specific sentences referencing real career context, evolution & speech patterns", "de": "3-4 präzise Sätze mit echtem Kontext, Entwicklung & Sprachstil" },
+  "greenFlags": { "en": ["3 concrete evidence-backed strengths"], "de": ["3 konkrete belegte Stärken"] },
+  "redFlags": { "en": ["1-3 honest watchpoints or risks"], "de": ["1-3 ehrliche Risikofaktoren oder Beobachtungspunkte"] },
   "incidents": [],
   "evidence": [
     {
@@ -592,7 +878,7 @@ REQUIRED JSON SCHEMA:
 }"""
 
 
-def call_openrouter(messages: list[dict], max_tokens: int = 6000) -> tuple[dict | None, str | None]:
+def call_openrouter(messages: list[dict], max_tokens: int = 8000) -> tuple[dict | None, str | None]:
     api_key = get_openrouter_key()
     if not api_key:
         return None, "OPENROUTER_API_KEY is not configured in environment variables."
@@ -603,7 +889,7 @@ def call_openrouter(messages: list[dict], max_tokens: int = 6000) -> tuple[dict 
 
     headers = {
         "Authorization": f"Bearer {api_key}",
-        "HTTP-Referer": os.environ.get("SITE_URL", "https://pitchsignal.vercel.app"),
+        "HTTP-Referer": os.environ.get("SITE_URL", "https://pitchsignal-xi.vercel.app"),
         "X-Title": "PitchSignal Behavioral Scouting",
     }
 
@@ -661,16 +947,36 @@ def call_openrouter(messages: list[dict], max_tokens: int = 6000) -> tuple[dict 
 
 
 def synthesize_dossier(player_name: str, discovered_sources: list[dict], existing_dossier: dict | None = None) -> tuple[dict | None, str | None]:
-    sources_text = json.dumps(discovered_sources, ensure_ascii=False, indent=2)
-    user_prompt = f"PLAYER TO PROFILE: {player_name}\n\n"
+    telemetry = compute_corpus_telemetry(discovered_sources)
+
+    # Compact payload per source so 18 sources fit cleanly & fast inside context window
+    prompt_sources = [
+        {
+            "source_type": s["source_type"],
+            "outlet": s["outlet"],
+            "title": s["title"],
+            "url": s["url"],
+            "published_date": s["published_date"],
+            "tier": s["tier"],
+            "lane": s["lane"],
+            "timestamp_label": s["timestamp_label"],
+            "content": s["content"][:1800],
+        }
+        for s in discovered_sources
+    ]
+
+    user_prompt = (
+        f"PLAYER TO PROFILE: {player_name}\n"
+        f"CORPUS_TELEMETRY: {json.dumps(telemetry, ensure_ascii=False)}\n\n"
+    )
     if existing_dossier:
         user_prompt += (
             "EXISTING PROFILE SUMMARY (merge new delta sources into this profile while keeping verified insights):\n"
             f"{json.dumps({'club': existing_dossier.get('club'), 'traits': existing_dossier.get('traits'), 'executiveSummary': existing_dossier.get('executiveSummary')}, ensure_ascii=False)}\n\n"
         )
     user_prompt += (
-        f"VERIFIED INTERVIEW & PRESS SOURCES ({len(discovered_sources)} total — include at least 1 evidence quote per strong source where real player quotes appear):\n"
-        f"{sources_text}"
+        f"VERIFIED INTERVIEW & PRESS SOURCES ({len(prompt_sources)} total — extract 8-12 strongest distinct verbatim quotes across these sources):\n"
+        f"{json.dumps(prompt_sources, ensure_ascii=False)}"
     )
 
     raw, err = call_openrouter([
@@ -700,12 +1006,19 @@ def synthesize_dossier(player_name: str, discovered_sources: list[dict], existin
     archetype_color = "#f43f5e" if risk_level == "high" else "#f59e0b" if risk_level == "moderate" else "#3ecf8e"
 
     lex_in = raw.get("lexicon") or {}
-    we_ratio = clamp_score(lex_in.get("weRatio"), 65)
+    llm_we = clamp_score(lex_in.get("weRatio"), 65)
+    # Blend LLM estimate with deterministic pronoun measurement when sample is solid
+    if telemetry.get("observedWeRatio") is not None:
+        we_ratio = clamp_score(round(0.6 * telemetry["observedWeRatio"] + 0.4 * llm_we), llm_we)
+    else:
+        we_ratio = llm_we
+
     lexicon = {
         "weRatio": we_ratio,
         "iRatio": 100 - we_ratio,
         "accountabilityIndex": clamp_score(lex_in.get("accountabilityIndex"), traits["accountability"]),
         "directnessIndex": clamp_score(lex_in.get("directnessIndex"), 68),
+        "pronounSampleSize": telemetry.get("pronounSampleSize", 0),
         "markers": {
             "en": (lex_in.get("markers") or {}).get("en") or ['"improve every day"', '"team first"'],
             "de": (lex_in.get("markers") or {}).get("de") or ['„weiterentwickeln“', '„als Mannschaft“'],
@@ -727,7 +1040,7 @@ def synthesize_dossier(player_name: str, discovered_sources: list[dict], existin
         "pressure": norm_ctx("pressure", max(28, traits["composure"] - 6), min(92, traits["volatility"] + 8)),
     }
 
-    # Strictly enforce ONLY real verified URLs from discovered_sources (never hallucinated links!)
+    # Strictly enforce ONLY real verified URLs from discovered_sources
     evidence = []
     valid_trait_keys = set(traits.keys())
     for ev in raw.get("evidence") or []:
@@ -743,13 +1056,13 @@ def synthesize_dossier(player_name: str, discovered_sources: list[dict], existin
         ts = str(ev.get("timestamp") or matched_src["timestamp_label"])[:16]
         final_url = attach_youtube_timestamp(url, ts) if extract_youtube_id(url) else url
         date_str = str(ev.get("date") or matched_src["published_date"])[:10]
-        within_12m = date_str >= f"{datetime.now(timezone.utc).year - 1}-01-01"
+        within_12m = _is_within_12m(date_str) or matched_src["within_12m"]
         sn = ev.get("signalNote") or {}
         quote_orig = str(ev.get("quoteOriginal") or "").strip()
         if not quote_orig:
             continue
         evidence.append({
-            "id": make_source_id(player_id, url),
+            "id": make_source_id(player_id, f"{url}::{ts}"),
             "sourceType": st,
             "outlet": str(ev.get("outlet") or matched_src["outlet"])[:60],
             "title": str(ev.get("title") or matched_src["title"])[:160],
@@ -774,19 +1087,36 @@ def synthesize_dossier(player_name: str, discovered_sources: list[dict], existin
             if old_ev.get("url") not in seen_ev_urls:
                 evidence.append(old_ev)
 
-    yt_count = sum(1 for s in discovered_sources if s["source_type"] == "youtube")
-    pk_count = sum(1 for s in discovered_sources if s["source_type"] == "pk")
-    press_count = sum(1 for s in discovered_sources if s["source_type"] == "press")
-    if existing_dossier and existing_dossier.get("sourcesBreakdown"):
-        old_sb = existing_dossier["sourcesBreakdown"]
-        yt_count += int(old_sb.get("youtube", 0))
-        press_count += int(old_sb.get("press", 0))
-        pk_count += int(old_sb.get("pk", 0))
+    # Sort evidence newest-first by default so fresh post-match interviews sit at the top
+    evidence.sort(key=lambda e: e.get("date", ""), reverse=True)
 
-    total_src = yt_count + press_count + pk_count
-    confidence = "high" if total_src >= 7 else "moderate" if total_src >= 4 else "low"
+    # Build complete transparent Source Registry (all analyzed sources, deduplicated)
+    registry_by_url = {}
+    if existing_dossier:
+        for old_reg in (existing_dossier.get("sourceRegistry") or []):
+            if old_reg.get("url"):
+                registry_by_url[old_reg["url"]] = old_reg
+    for s in discovered_sources:
+        registry_by_url[s["url"]] = {
+            "sourceType": s["source_type"],
+            "outlet": s["outlet"],
+            "title": s["title"],
+            "url": s["url"],
+            "date": s["published_date"],
+            "within12m": s["within_12m"],
+            "tier": s["tier"],
+            "timestamp": s["timestamp_label"],
+        }
+    source_registry = sorted(registry_by_url.values(), key=lambda r: r.get("date", ""), reverse=True)
 
-    # Strictly validate incidents against real discovered URLs
+    yt_count = sum(1 for r in source_registry if r["sourceType"] == "youtube")
+    pk_count = sum(1 for r in source_registry if r["sourceType"] == "pk")
+    press_count = sum(1 for r in source_registry if r["sourceType"] == "press")
+    recent_count = sum(1 for r in source_registry if r.get("within12m"))
+    total_src = len(source_registry)
+
+    confidence = "high" if (total_src >= 10 and recent_count >= 3) else "moderate" if total_src >= 5 else "low"
+
     incidents = []
     for i, inc in enumerate(raw.get("incidents") or []):
         url = (inc.get("url") or "").strip()
@@ -830,7 +1160,14 @@ def synthesize_dossier(player_name: str, discovered_sources: list[dict], existin
         "freshness": "fresh",
         "lastSyncedLabel": {"en": "just now", "de": "gerade eben"},
         "lastCheckedAt": now_iso,
-        "sourcesBreakdown": {"youtube": yt_count, "press": press_count, "pk": pk_count},
+        "sourcesBreakdown": {
+            "youtube": yt_count,
+            "press": press_count,
+            "pk": pk_count,
+            "recent12m": recent_count,
+            "registry": source_registry,
+        },
+        "sourceRegistry": source_registry,
         "traits": traits,
         "lexicon": lexicon,
         "contextEmotionality": context_emotionality,
@@ -884,6 +1221,22 @@ class SupabaseStore:
                 "signalNote": s.get("signal_note") or {"en": "", "de": ""},
                 "url": s.get("url", ""),
             })
+        sb = row.get("sources_breakdown") or {"youtube": 0, "press": 0, "pk": 0}
+        registry = sb.get("registry") if isinstance(sb, dict) else None
+        if not registry:
+            registry = [
+                {
+                    "sourceType": e["sourceType"],
+                    "outlet": e["outlet"],
+                    "title": e["title"],
+                    "url": e["url"],
+                    "date": e["date"],
+                    "within12m": e["within12m"],
+                    "tier": "primary",
+                    "timestamp": e["timestamp"],
+                }
+                for e in evidence
+            ]
         return {
             "id": row["id"],
             "name": row["name"],
@@ -903,7 +1256,8 @@ class SupabaseStore:
             "freshness": freshness,
             "lastSyncedLabel": rel_label,
             "lastCheckedAt": row.get("last_checked_at"),
-            "sourcesBreakdown": row["sources_breakdown"],
+            "sourcesBreakdown": sb,
+            "sourceRegistry": registry,
             "traits": row["traits"],
             "lexicon": row["lexicon"],
             "contextEmotionality": row["context_emotionality"],
@@ -990,15 +1344,19 @@ class SupabaseStore:
             return f"Supabase upsert player failed ({st}): {str(data)[:180]}"
 
         if dossier.get("evidence"):
-            source_rows = []
+            # Deduplicate by (player_id, url) before bulk upsert
+            by_url = {}
             for ev in dossier["evidence"]:
-                source_rows.append({
-                    "id": ev.get("id") or make_source_id(dossier["id"], ev.get("url", "")),
+                u = ev.get("url", "")
+                if not u:
+                    continue
+                by_url[u] = {
+                    "id": ev.get("id") or make_source_id(dossier["id"], u),
                     "player_id": dossier["id"],
                     "source_type": ev.get("sourceType", "press"),
                     "outlet": ev.get("outlet", "Media"),
                     "title": ev.get("title", ""),
-                    "url": ev.get("url", ""),
+                    "url": u,
                     "timestamp_label": ev.get("timestamp", "ARTICLE"),
                     "published_date": ev.get("date", ""),
                     "within_12m": bool(ev.get("within12m", True)),
@@ -1007,13 +1365,14 @@ class SupabaseStore:
                     "quote_original": ev.get("quoteOriginal", ""),
                     "quote_translated": ev.get("quoteTranslated"),
                     "signal_note": ev.get("signalNote") or {"en": "", "de": ""},
-                })
-            http_json_request(
-                f"{self.url}/rest/v1/sources?on_conflict=player_id,url",
-                method="POST",
-                headers=self._headers("resolution=merge-duplicates"),
-                body=source_rows,
-            )
+                }
+            if by_url:
+                http_json_request(
+                    f"{self.url}/rest/v1/sources?on_conflict=player_id,url",
+                    method="POST",
+                    headers=self._headers("resolution=merge-duplicates"),
+                    body=list(by_url.values()),
+                )
         return None
 
     def touch_last_checked(self, player_id: str):

@@ -549,12 +549,18 @@ export function renderDossier(state) {
   }
 
   const srcTotal = totalSources(player);
+  const recent12m = player.sourcesBreakdown?.recent12m ?? player.evidence.filter((e) => e.within12m).length;
+  const registry = player.sourceRegistry || [];
   const filteredEvidence = player.evidence.filter((ev) => {
     if (dossierUi.timeframe === '12m' && !ev.within12m) return false;
     if (dossierUi.sourceFilter !== 'all' && ev.sourceType !== dossierUi.sourceFilter) return false;
+    if (dossierUi.contextFilter !== 'all' && ev.context !== dossierUi.contextFilter) return false;
     if (dossierUi.traitFilter && !ev.traits.includes(dossierUi.traitFilter)) return false;
     return true;
   });
+  const visibleEvidence = dossierUi.showAllQuotes
+    ? filteredEvidence
+    : filteredEvidence.slice(0, 6);
 
   return `
     ${
@@ -587,6 +593,9 @@ export function renderDossier(state) {
           <button class="btn ${dossierUi.syncing ? '' : 'btn-emerald'}" data-action="sync-player" data-id="${esc(player.id)}" ${dossierUi.syncing ? 'disabled' : ''}>
             ↻ ${esc(dossierUi.syncing ? t(lang, 'dossier.syncing') : t(lang, 'dossier.syncBtn'))}
           </button>
+          <button class="btn" data-action="deep-rescan" data-name="${esc(player.name)}" ${dossierUi.syncing ? 'disabled' : ''} title="${lang === 'de' ? 'Kompletter 5-Lane Tiefen-Rescan' : 'Full 5-lane deep rescan'}">
+            ⚡ ${lang === 'de' ? 'Tiefen-Rescan' : 'Deep Rescan'}
+          </button>
           <button class="btn" data-action="toggle-track" data-id="${esc(player.id)}">
             ${player.tracked ? '★ ' + esc(t(lang, 'dossier.trackingBtn')) : '☆ ' + esc(t(lang, 'dossier.trackBtn'))}
           </button>
@@ -608,7 +617,7 @@ export function renderDossier(state) {
             ${esc(t(lang, `freshness.${player.freshness}`))} · ${esc(player.lastSyncedLabel[lang])}
           </span>
           <span class="pill">
-            ${srcTotal} ${esc(t(lang, 'directory.sources'))}: ${player.sourcesBreakdown.youtube} YouTube · ${player.sourcesBreakdown.press} Press · ${player.sourcesBreakdown.pk} PK
+            ${srcTotal} ${esc(t(lang, 'directory.sources'))}: ${player.sourcesBreakdown.youtube} YouTube · ${player.sourcesBreakdown.press} Press · ${player.sourcesBreakdown.pk} PK${recent12m ? ` · ${recent12m} <12M` : ''}
           </span>
           <span class="pill pill-sky">
             ${esc(t(lang, 'dossier.confidenceLabel'))}: ${esc(t(lang, `confidenceLevels.${player.confidence}`))}
@@ -816,6 +825,23 @@ export function renderDossier(state) {
             .join('')}
         </div>
 
+        <div class="filter-tags" style="margin-top:0;">
+          ${[
+            ['all', lang === 'de' ? 'Alle Kontexte' : 'All Contexts'],
+            ['win', lang === 'de' ? 'Sieg' : 'Win'],
+            ['loss', lang === 'de' ? 'Niederlage' : 'Loss'],
+            ['pressure', lang === 'de' ? 'Druck / Kritik' : 'Pressure'],
+          ]
+            .map(
+              ([val, lbl]) => `
+            <button class="filter-tag ${dossierUi.contextFilter === val ? 'active' : ''}" data-action="filter-context" data-val="${val}">
+              ${esc(lbl)}
+            </button>
+          `
+            )
+            .join('')}
+        </div>
+
         ${
           dossierUi.traitFilter
             ? `<span class="pill pill-canary">FILTER: ${esc(t(lang, `traits.${dossierUi.traitFilter}`))} <button style="margin-left:4px;color:inherit;" data-action="filter-trait" data-trait="">✕</button></span>`
@@ -825,8 +851,8 @@ export function renderDossier(state) {
 
       <div class="evidence-list">
         ${
-          filteredEvidence.length
-            ? filteredEvidence
+          visibleEvidence.length
+            ? visibleEvidence
                 .map((ev) => {
                   const ctxColor =
                     ev.context === 'win' ? 'low' : ev.context === 'loss' ? 'high' : 'moderate';
@@ -880,7 +906,63 @@ export function renderDossier(state) {
             : `<p style="color:var(--text-muted);font-size:13px;padding:12px 0;">${lang === 'de' ? 'Keine Belege für diesen Filter.' : 'No evidence entries match the active filters.'}</p>`
         }
       </div>
+
+      ${
+        filteredEvidence.length > 6
+          ? `
+        <div style="margin-top:14px;text-align:center;">
+          <button class="btn" data-action="toggle-all-quotes">
+            ${
+              dossierUi.showAllQuotes
+                ? (lang === 'de' ? 'Weniger Zitate anzeigen ↑' : 'Show fewer quotes ↑')
+                : (lang === 'de' ? `Alle ${filteredEvidence.length} Schlüsselzitate anzeigen ↓` : `Show all ${filteredEvidence.length} key quotes ↓`)
+            }
+          </button>
+        </div>
+      `
+          : ''
+      }
     </section>
+
+    ${
+      registry.length
+        ? `
+      <section class="panel" style="margin-top:16px;overflow:hidden;">
+        <button class="registry-toggle" data-action="toggle-registry">
+          <span style="display:flex;align-items:center;gap:10px;">
+            <span class="mono-label" style="color:var(--accent-emerald)">${dossierUi.showRegistry ? '▾' : '▸'}</span>
+            <span class="mono-label" style="color:var(--text-primary)">
+              ${lang === 'de' ? 'VOLLSTÄNDIGES QUELLEN-REGISTER' : 'VERIFIED SOURCE REGISTRY'} · ${registry.length} ${lang === 'de' ? 'ANALYSIERTE QUELLEN' : 'ANALYZED SOURCES'} (${recent12m} &lt;12M)
+            </span>
+          </span>
+          <span class="mono-label">${dossierUi.showRegistry ? (lang === 'de' ? 'EINKLAPPEN' : 'COLLAPSE') : (lang === 'de' ? 'ALLE PRÜFEN' : 'INSPECT ALL')}</span>
+        </button>
+        ${
+          dossierUi.showRegistry
+            ? `
+          <div class="registry-list">
+            ${registry
+              .map(
+                (r) => `
+              <div class="registry-row">
+                <span class="mono-label" style="min-width:78px;">${esc(r.date || '—')}</span>
+                <span class="pill ${r.sourceType === 'youtube' ? 'pill-high' : r.sourceType === 'pk' ? 'pill-sky' : ''}" style="min-width:68px;justify-content:center;">${esc((r.sourceType || 'press').toUpperCase())}</span>
+                <span class="pill ${r.tier === 'primary' ? 'pill-fresh' : ''}" style="min-width:68px;justify-content:center;">${esc((r.tier || 'standard').toUpperCase())}</span>
+                <span class="registry-outlet">${esc(r.outlet || 'Media')}</span>
+                <span class="registry-title">${esc(r.title || r.url)}</span>
+                <a class="btn btn-ghost" style="padding:3px 8px;font-size:11px;" href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">↗</a>
+              </div>
+            `
+              )
+              .join('')}
+          </div>
+        `
+            : ''
+        }
+      </section>
+    `
+        : ''
+    }
   `;
 }
 

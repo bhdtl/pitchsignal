@@ -1483,6 +1483,59 @@ button {
   color: var(--text-secondary);
 }
 
+/* Collapsible Source Registry (HackLLM hairline ledger) */
+.registry-toggle {
+  width: 100%;
+  padding: 13px 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: var(--bg-inset);
+  transition: background 0.12s;
+  text-align: left;
+}
+
+.registry-toggle:hover {
+  background: var(--bg-elevated);
+}
+
+.registry-list {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.registry-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 18px;
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: 12px;
+}
+
+.registry-row:last-child {
+  border-bottom: none;
+}
+
+.registry-outlet {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-secondary);
+  min-width: 120px;
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.registry-title {
+  flex: 1;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* ==================== COMPARE VIEW ==================== */
 .compare-selectors {
   display: grid;
