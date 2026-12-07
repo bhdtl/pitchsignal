@@ -42,6 +42,10 @@ import {
   normalizeClubKey,
   resolveChemistryClubAndSquad,
 } from './services/chemistry.js';
+import {
+  computeLeagueSynergyRankings,
+  simulateTransferImpact,
+} from './services/synergy.js';
 
 const CHEM_PREFS_KEY = 'pitchsignal_club_prefs';
 
@@ -131,6 +135,9 @@ const state = {
     syncStep: 0,
   },
   chemistryUi: {
+    tab: 'league', // league | transfer
+    leagueFilter: 'bundesliga', // bundesliga | all
+    inspectClubId: '',
     clubId: savedPrefs.clubId ? normalizeClubKey(savedPrefs.clubId) : '',
     candidateId: null,
     coachId: savedPrefs.coachId || '',
@@ -344,6 +351,32 @@ async function runChemistryBrief() {
     const squadTypeMixSummary = squadMix.entries
       .map((e) => `${e.count}x ${e.arch.code} (${e.arch.name.en})`)
       .join(', ');
+    const rankings = computeLeagueSynergyRankings(state.players, state.coaches, 'en', 'bundesliga');
+    const impact = activeClub
+      ? simulateTransferImpact(
+          activeClub,
+          rankings,
+          candidate,
+          state.chemistryUi.excludedSquadIds,
+          coach,
+          'en'
+        )
+      : null;
+    const transferImpactSummary = impact
+      ? {
+          beforeGrade: impact.before.overallGrade,
+          beforeScore: impact.before.overallScore,
+          beforeRank: impact.beforeRank,
+          afterGrade: impact.after.overallGrade,
+          afterScore: impact.after.overallScore,
+          afterRank: impact.afterRank,
+          totalClubs: impact.totalClubs,
+          scoreDelta: impact.scoreDelta,
+          strongLinks: impact.strongLinks.slice(0, 5).map((p) => `${p.teammateName} (${p.grade})`),
+          frictionLinks: impact.frictionLinks.slice(0, 4).map((p) => `${p.teammateName} (${p.grade})`),
+          coachGrade: impact.coachMatch.grade,
+        }
+      : null;
     const res = await generateChemistryBriefLive({
       candidateId: candidate.id,
       clubName: activeClub?.name || '',
@@ -356,6 +389,7 @@ async function runChemistryBrief() {
       typePairingVerdict: typePairing ? `${typePairing.level.toUpperCase()} (${typePairing.label})` : '',
       typePairBonus,
       squadTypeMixSummary,
+      transferImpactSummary,
       candidatePayload: candidate,
       coachPayload: coach,
       squadPayload: squad,
@@ -830,8 +864,55 @@ document.addEventListener('click', (e) => {
 
   if (action === 'open-chemistry-for') {
     state.chemistryUi.candidateId = actionEl.dataset.id;
+    state.chemistryUi.tab = 'transfer';
     state.chemistryUi.squadIds = state.chemistryUi.squadIds.filter((x) => x !== actionEl.dataset.id);
     state.activeView = 'chemistry';
+    render();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    return;
+  }
+
+  if (action === 'chem-tab') {
+    state.chemistryUi.tab = actionEl.dataset.tab === 'transfer' ? 'transfer' : 'league';
+    render();
+    return;
+  }
+
+  if (action === 'chem-league-filter') {
+    state.chemistryUi.leagueFilter = actionEl.dataset.val === 'all' ? 'all' : 'bundesliga';
+    render();
+    return;
+  }
+
+  if (action === 'chem-inspect-club') {
+    state.chemistryUi.inspectClubId = actionEl.dataset.club || '';
+    render();
+    const card = document.getElementById('club-room-card');
+    if (card) card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    return;
+  }
+
+  if (action === 'chem-simulate-club') {
+    const cid = actionEl.dataset.club || '';
+    state.chemistryUi.clubId = cid;
+    state.chemistryUi.excludedSquadIds = [];
+    state.chemistryUi.showAllPairwise = false;
+    state.chemistryUi.tab = 'transfer';
+    if (cid) {
+      const clubs = extractClubsFromData(state.players, state.coaches);
+      const club = clubs.find((c) => c.id === cid);
+      if (club) {
+        state.chemistryUi.coachId = club.coach ? club.coach.id : '';
+        state.chemistryUi.mediaPressure = club.mediaPressure;
+        // Pick a sensible candidate outside this club if current candidate already plays there
+        const curCand = state.players.find((p) => p.id === state.chemistryUi.candidateId);
+        if (!curCand || normalizeClubKey(curCand.club) === cid) {
+          const external = state.players.find((p) => normalizeClubKey(p.club) !== cid);
+          if (external) state.chemistryUi.candidateId = external.id;
+        }
+      }
+    }
+    saveClubPrefs(state.chemistryUi);
     render();
     window.scrollTo({ top: 0, behavior: 'smooth' });
     return;

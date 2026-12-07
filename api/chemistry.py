@@ -204,7 +204,7 @@ STRICT SUBSTANCE & EVIDENCE RULES:
 2. COLLECTIVE DRESSING-ROOM DYNAMICS (DO NOT LIST EVERY PLAYER): In `squadAnalysis`, analyze the COLLECTIVE psychological balance of the dressing room (existing leadership weight, emotional temperature, maturity, ego distribution) and how adding this candidate shifts that collective equilibrium. NEVER walk through every player in the squad one by one like a roll call. Mention a specific teammate by name ONLY when they form a genuine psychological counterpart or a genuine behavioral friction pole (e.g. a vocal CMD taking pressure off a quiet PRO, or a high-ego/high-volatility clash).
 3. NO FAKE POSITIONAL DRAMA: NEVER invent a "positional conflict" just because two players play the same role or share minutes. Competition for minutes is ONLY a behavioral risk if at least one player's verified traits (elevated volatility, lower teamOrientation, high ego/directness, or documented impatience) actually indicate friction when benched. If the traits show high professionalism and low volatility, state honestly that internal competition carries low psychological risk.
 4. EVIDENCE-BACKED & EXECUTIVE NUANCE: Ground claims in real behavioral signals from the dossiers (exact crisis behavior after defeats, public player protection, communication markers, verified interview themes/quotes, leadership vs. volatility balance). IMPORTANT: When a player publicly challenges club leadership to defend teammates or uphold standards, NEVER dismiss that as a "bad character flaw" — treat it as a contextual governance trade-off (massive dressing-room loyalty, requiring a strong, dialogue-ready sporting director and coach). Avoid vague HR platitudes.
-5. 100% SCORE & VERDICT CONSISTENCY: Stay strictly aligned with `calculatedScores.overallFit`, `calculatedScores.coachFit`, `calculatedScores.squadFit`, and `pitchSignalTypePairing.pairingVerdict`. Never quote a different score number than `calculatedScores.overallFit`, and never contradict the displayed fit verdict.
+5. 100% SCORE & VERDICT CONSISTENCY: Stay strictly aligned with `calculatedScores.overallFit`, `calculatedScores.coachFit`, `calculatedScores.squadFit`, `pitchSignalTypePairing.pairingVerdict`, and `bigFiveTransferImpact` (if provided, reference the exact Before -> After synergy shift, strong A-grade teammate connections, and wildcard friction poles without contradicting them). Never quote a different score number than `calculatedScores.overallFit`.
 6. HUMAN EXECUTIVE VOICE: Write short, sharp, direct sentences like an experienced Bundesliga or Premier League sporting director. NEVER use semicolons (;) or em-dashes (—) anywhere. Always use clean periods (.).
 7. BILINGUAL OUTPUT: Provide all narrative fields in BOTH English ("en") and German ("de").
 8. VALID JSON ONLY matching this exact schema:
@@ -304,6 +304,7 @@ class handler(BaseHTTPRequestHandler):
         coach_arch = str(body.get("coachArchetypeCode") or "").strip()
         type_pairing_verdict = str(body.get("typePairingVerdict") or "").strip()
         squad_mix_summary = str(body.get("squadTypeMixSummary") or "").strip()
+        transfer_impact_summary = body.get("transferImpactSummary") if isinstance(body.get("transferImpactSummary"), dict) else None
 
         context_payload = {
             "targetClub": club_name or (coach.get("club") if coach else "Custom Club Simulation"),
@@ -317,6 +318,7 @@ class handler(BaseHTTPRequestHandler):
                 "pairingVerdict": type_pairing_verdict or None,
             },
             "calculatedScores": scores,
+            "bigFiveTransferImpact": transfer_impact_summary,
             "candidate": {
                 "name": candidate.get("name"),
                 "age": candidate.get("age"),

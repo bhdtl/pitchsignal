@@ -14,6 +14,19 @@ import {
   extractClubsFromData,
   resolveChemistryClubAndSquad,
 } from '../services/chemistry.js';
+import {
+  BIG_FIVE_META,
+  analyzePsycholinguistics,
+  classifyRiskNuance,
+  computeBigFive,
+} from '../services/psychometrics.js';
+import {
+  computeLeagueSynergyRankings,
+  computePairSynergy,
+  gradeColor,
+  scoreToGrade,
+  simulateTransferImpact,
+} from '../services/synergy.js';
 import { renderCoachRadarSvg, renderContextBars, renderRadarSvg } from './charts.js';
 import { renderSearchPicker } from './picker.js';
 
@@ -445,6 +458,7 @@ export function renderPlayerCard(player, lang) {
   const lead = getLeadership(player);
   const leadCol = leadershipColor(lead.tier);
   const { primary: arch, secondary: secArch } = classifyPlayerArchetype(player);
+  const riskNuance = classifyRiskNuance(player);
 
   return `
     <article class="player-card">
@@ -457,7 +471,7 @@ export function renderPlayerCard(player, lang) {
               <div class="player-meta">${esc(player.position)} · ${esc(player.club)} · ${player.age}</div>
             </div>
           </div>
-          <span class="pill pill-${esc(player.riskLevel)}">${esc(t(lang, `riskLevels.${player.riskLevel}`))}</span>
+          <span class="pill ${riskNuance.pillClass}">${esc(riskNuance.label[lang])}</span>
         </div>
 
         <div style="margin-top:8px;display:flex;align-items:center;flex-wrap:wrap;gap:6px;">
@@ -863,6 +877,9 @@ export function renderDossier(state) {
   const lead = getLeadership(player);
   const leadCol = leadershipColor(lead.tier);
   const { primary: pArch, secondary: pSecArch } = classifyPlayerArchetype(player);
+  const psych = analyzePsycholinguistics(player);
+  const bigFive = computeBigFive(player, psych);
+  const riskNuance = classifyRiskNuance(player);
   const filteredEvidence = player.evidence.filter((ev) => {
     if (dossierUi.timeframe === '12m' && !ev.within12m) return false;
     if (dossierUi.sourceFilter !== 'all' && ev.sourceType !== dossierUi.sourceFilter) return false;
@@ -894,8 +911,8 @@ export function renderDossier(state) {
               <span class="pill" title="${lang === 'de' ? 'Sekundäre Tendenz' : 'Secondary Tendency'}">
                 + ${pSecArch.code} · ${esc(pSecArch.name[lang])}
               </span>
-              <span class="pill pill-${esc(player.riskLevel)}">
-                ${esc(t(lang, `riskLevels.${player.riskLevel}`))}
+              <span class="pill ${classifyRiskNuance(player).pillClass}">
+                ${esc(classifyRiskNuance(player).label[lang])}
               </span>
             </div>
             <div class="player-meta" style="margin-top:4px;font-size:12px;">
@@ -1117,6 +1134,41 @@ export function renderDossier(state) {
       </div>
     </section>
 
+    <section class="panel panel-pad" style="margin-bottom:16px;">
+      <div class="section-header" style="margin-bottom:12px;">
+        <div>
+          <h2 class="section-title">${lang === 'de' ? 'Big-Five Persönlichkeitsprofil (OCEAN)' : 'Big-Five Personality Profile (OCEAN)'}</h2>
+          <p class="section-sub">
+            ${
+              lang === 'de'
+                ? 'Kontinuierliche Dimensionen statt starrer Typen-Schubladen · abgeleitet aus Sprache und Krisenverhalten'
+                : 'Continuous scientific traits instead of rigid personality boxes · derived from language and crisis behavior'
+            }
+          </p>
+        </div>
+        <span class="pill" title="${lang === 'de' ? 'Wissenschaftliche Methodik: Pennebaker LIWC · Farrell et al. (MIT Sloan 2025) · Yarkoni (2010) · Wilton (2021)' : 'Methodology: Pennebaker LIWC · Farrell et al. (MIT Sloan 2025) · Yarkoni (2010) · Wilton (2021)'}">
+          OCEAN · LIWC
+        </span>
+      </div>
+
+      <div class="bigfive-grid">
+        ${BIG_FIVE_META.map((dim) => {
+          const val = bigFive[dim.key];
+          return `
+            <div class="bigfive-card">
+              <div class="bigfive-head">
+                <span class="bigfive-code" style="color:${dim.color};border-color:${dim.color}44;">${dim.short}</span>
+                <span class="bigfive-score" style="color:${dim.color}">${val}<span style="font-size:10.5px;color:var(--text-muted)">/100</span></span>
+              </div>
+              <div class="bigfive-name">${esc(dim.name[lang])}</div>
+              <div class="bar-track" style="margin:6px 0;"><div class="bar-fill" style="width:${val}%;background:${dim.color}"></div></div>
+              <div class="bigfive-desc">${esc(dim.desc[lang])}</div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    </section>
+
     <section class="telemetry-grid">
       <div class="panel panel-pad">
         <h2 class="section-title">${esc(t(lang, 'dossier.lexiconTitle'))}</h2>
@@ -1132,6 +1184,17 @@ export function renderDossier(state) {
             <span style="color:var(--accent-sky)">${lang === 'de' ? 'WIR / TEAM' : 'WE / COLLECTIVE'}: ${player.lexicon.weRatio}%</span>
             <span style="color:var(--accent-amber)">${lang === 'de' ? 'ICH / EGO' : 'I / INDIVIDUAL'}: ${player.lexicon.iRatio}%</span>
           </div>
+          ${
+            psych.lossWeRatio !== null
+              ? `<div style="margin-top:6px;font-family:var(--font-mono);font-size:10.5px;color:var(--text-muted);">
+                  ${
+                    lang === 'de'
+                      ? `NACH NIEDERLAGEN: WIR-ANTEIL ${psych.lossWeRatio}%${psych.lossWeShift !== null ? ` (${psych.lossWeShift >= 0 ? '+' : ''}${psych.lossWeShift}% ggü. Sieg)` : ''}`
+                      : `AFTER DEFEATS: WE-SHARE ${psych.lossWeRatio}%${psych.lossWeShift !== null ? ` (${psych.lossWeShift >= 0 ? '+' : ''}${psych.lossWeShift}% vs. win)` : ''}`
+                  }
+                </div>`
+              : ''
+          }
         </div>
 
         <div class="metric-pair">
@@ -1144,6 +1207,35 @@ export function renderDossier(state) {
             <div class="mono-label">${esc(t(lang, 'dossier.directness'))}</div>
             <div class="metric-tile-val" style="color:var(--accent-canary)">${player.lexicon.directnessIndex}<span style="font-size:12px;color:var(--text-muted)">/100</span></div>
             <div class="metric-tile-desc">${esc(t(lang, 'dossier.directnessDesc'))}</div>
+          </div>
+        </div>
+
+        <div class="psych-liwc-strip">
+          <div class="psych-liwc-cell">
+            <div class="mono-label">${lang === 'de' ? 'SCRIPT-BREAK SIGNAL' : 'SCRIPT-BREAK SIGNAL'}</div>
+            <div class="psych-liwc-val" style="color:${psych.scriptBreakScore >= 76 ? 'var(--accent-emerald)' : psych.scriptBreakScore >= 56 ? 'var(--accent-sky)' : 'var(--accent-amber)'}">
+              ${psych.scriptBreakScore}/100
+            </div>
+            <div class="psych-liwc-sub">
+              ${
+                lang === 'de'
+                  ? `Floskeln: ${psych.clicheRate}% · Druck/Krise: ${psych.highSignalShare}%`
+                  : `Clichés: ${psych.clicheRate}% · Pressure/Loss: ${psych.highSignalShare}%`
+              }
+            </div>
+          </div>
+          <div class="psych-liwc-cell">
+            <div class="mono-label">${lang === 'de' ? 'LIWC STRESS-MARKER' : 'LIWC STRESS MARKERS'}</div>
+            <div class="psych-liwc-val" style="color:var(--text-primary)">
+              ${psych.negationRate}% <span style="font-size:10px;color:var(--text-muted)">NEG</span> · ${psych.absoluteRate}% <span style="font-size:10px;color:var(--text-muted)">ABS</span>
+            </div>
+            <div class="psych-liwc-sub">
+              ${
+                lang === 'de'
+                  ? `Verneinungen & Absolutwörter · Stichprobe: ${psych.totalQuotes} Zitate (${psych.contextsCount} Kontexte)`
+                  : `Negations & absolutes · Sample: ${psych.totalQuotes} quotes (${psych.contextsCount} contexts)`
+              }
+            </div>
           </div>
         </div>
 
@@ -1168,7 +1260,12 @@ export function renderDossier(state) {
           <h2 class="section-title">${esc(t(lang, 'dossier.incidentTitle'))}</h2>
           <p class="section-sub">${esc(t(lang, 'dossier.incidentSub'))}</p>
         </div>
-        <span class="pill pill-${esc(player.riskLevel)}">${esc(t(lang, 'dossier.riskLabel'))}: ${esc(t(lang, `riskLevels.${player.riskLevel}`))}</span>
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+          <span class="pill ${riskNuance.pillClass}">${esc(riskNuance.label[lang])}</span>
+          <span class="pill" style="font-size:10px;">
+            ${lang === 'de' ? 'KABINE' : 'LOCKER ROOM'}: ${esc(riskNuance.lockerRisk[lang])} · ${lang === 'de' ? 'FÜHRUNG/MEDIEN' : 'BOARD/MEDIA'}: ${esc(riskNuance.governanceFriction[lang])}
+          </span>
+        </div>
       </div>
 
       ${
@@ -2292,6 +2389,262 @@ function stressRatingClass(rating) {
   return 'pill-moderate';
 }
 
+function renderGradeBadge(grade, size = 'md') {
+  const col = gradeColor(grade);
+  return `<span class="syn-grade syn-grade-${size}" style="color:${col};border-color:${col}55;background:${col}14;">${esc(grade)}</span>`;
+}
+
+function renderLeagueSynergyTab(state, rankings) {
+  const { lang, chemistryUi } = state;
+  const leagueFilter = chemistryUi.leagueFilter || 'bundesliga';
+
+  if (!rankings.length) {
+    return `
+      <div class="panel panel-pad" style="text-align:center;padding:42px 24px;">
+        <div class="mono-label" style="margin-bottom:8px;">${lang === 'de' ? 'NOCH KEINE LIGA-SYNERGIE VERFÜGBAR' : 'NO LEAGUE SYNERGY AVAILABLE YET'}</div>
+        <p style="font-size:13px;color:var(--text-secondary);max-width:460px;margin:0 auto;">
+          ${
+            lang === 'de'
+              ? 'Sobald mindestens 3 Spieler eines Vereins gespeichert sind, berechnet PitchSignal automatisch das Liga-Synergie-Ranking.'
+              : 'Once at least 3 players of a club are stored, PitchSignal automatically computes the League Synergy Ranking.'
+          }
+        </p>
+      </div>
+    `;
+  }
+
+  const selected =
+    rankings.find((r) => r.clubId === chemistryUi.inspectClubId) ||
+    rankings.find((r) => r.clubId === chemistryUi.clubId) ||
+    rankings[0];
+
+  const clusterMeta = {
+    core: {
+      dot: 'var(--accent-emerald)',
+      label: lang === 'de' ? 'KERN' : 'CORE',
+    },
+    bridge: {
+      dot: 'var(--accent-sky)',
+      label: lang === 'de' ? 'BALANCE' : 'BRIDGE',
+    },
+    wildcard: {
+      dot: 'var(--accent-coral)',
+      label: 'WILDCARD',
+    },
+  };
+
+  return `
+    <section class="room-card panel" id="club-room-card">
+      <div class="room-card-head">
+        <div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span class="mono-label" style="color:var(--text-muted);">${lang === 'de' ? 'KABINEN-PROFIL' : 'ROOM PROFILE'} · ${esc(selected.league.toUpperCase() || 'CLUB')}</span>
+            <span class="pill" style="font-size:10px;">
+              ${lang === 'de' ? `${selected.rank}. VON ${selected.totalRanked}` : `#${selected.rank} OF ${selected.totalRanked}`}
+            </span>
+          </div>
+          <h2 class="room-card-title">${esc(selected.clubName)}</h2>
+        </div>
+        <div class="room-card-verdict-wrap">
+          <div class="room-card-headline">${esc(selected.headline)}</div>
+          ${renderGradeBadge(selected.overallGrade, 'lg')}
+        </div>
+      </div>
+
+      <div class="room-card-body">
+        <div class="room-roster-col">
+          <div class="room-col-head">
+            <span class="mono-label">${lang === 'de' ? 'WER IM RAUM IST' : 'WHO IS IN THE ROOM'} (${selected.playerCount})</span>
+            <div class="room-legend">
+              <span><i class="cluster-dot" style="background:var(--accent-emerald)"></i>${lang === 'de' ? 'Kern' : 'Core'} (${selected.counts.core})</span>
+              <span><i class="cluster-dot" style="background:var(--accent-sky)"></i>${lang === 'de' ? 'Balance' : 'Bridge'} (${selected.counts.bridge})</span>
+              <span><i class="cluster-dot" style="background:var(--accent-coral)"></i>Wildcard (${selected.counts.wildcard})</span>
+            </div>
+          </div>
+
+          ${
+            selected.coach
+              ? `
+            <div class="room-coach-row" data-action="open-coach" data-id="${esc(selected.coach.id)}">
+              <div style="display:flex;align-items:center;gap:9px;min-width:0;">
+                <span class="room-pos-tag" style="color:var(--accent-sky);border-color:var(--accent-sky-border);">HC</span>
+                <strong style="font-size:13px;">${esc(selected.coach.name)}</strong>
+                ${
+                  selected.coachArchetype
+                    ? `<span class="type-mini" style="color:${selected.coachArchetype.color};border-color:${selected.coachArchetype.color}55;">${selected.coachArchetype.code} · ${esc(selected.coachArchetype.name[lang])}</span>`
+                    : ''
+                }
+              </div>
+              <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
+                <span class="mono-label" style="font-size:10px;color:var(--text-muted);">${lang === 'de' ? 'TRAINER-FIT' : 'COACH FIT'}</span>
+                ${renderGradeBadge(selected.coachGrade, 'sm')}
+              </div>
+            </div>
+          `
+              : ''
+          }
+
+          <div class="room-player-list">
+            ${selected.players
+              .map((node) => {
+                const cm = clusterMeta[node.cluster];
+                return `
+                <button class="room-player-row" data-action="open-player" data-id="${esc(node.id)}">
+                  <div class="room-player-left">
+                    <span class="cluster-dot" style="background:${cm.dot}" title="${cm.label}"></span>
+                    <span class="room-pos-tag">${esc(node.position)}</span>
+                    <span class="room-player-name">${esc(node.name)}</span>
+                    <span class="mono-label" style="font-size:10px;color:${node.archetype.color};">${node.archetype.code}</span>
+                  </div>
+                  <div class="room-player-right">
+                    <span class="mono-label" style="font-size:10px;color:var(--text-muted);">${lang === 'de' ? 'Trainer' : 'Coach'} ${esc(node.coachGrade)}</span>
+                    ${renderGradeBadge(node.roomGrade, 'sm')}
+                  </div>
+                </button>
+              `;
+              })
+              .join('')}
+          </div>
+        </div>
+
+        <div class="room-metrics-col">
+          <div class="room-grade-grid">
+            <div class="room-grade-row">
+              <span class="mono-label">${lang === 'de' ? 'GESAMT-SYNERGIE' : 'OVERALL SYNERGY'}</span>
+              <div class="room-grade-val">
+                ${renderGradeBadge(selected.overallGrade, 'md')}
+                <span class="mono-label" style="color:var(--text-secondary);">${lang === 'de' ? `${selected.rank}. von ${selected.totalRanked}` : `${selected.rank} of ${selected.totalRanked}`}</span>
+              </div>
+            </div>
+            <div class="room-grade-row">
+              <span class="mono-label">${lang === 'de' ? 'STAMM-ACHSE (PAARUNGEN)' : 'CORE UNIT (PAIRINGS)'}</span>
+              <div class="room-grade-val">
+                ${renderGradeBadge(selected.coreGrade, 'sm')}
+                <span class="mono-label" style="color:var(--text-muted);">${selected.coreScore}/100</span>
+              </div>
+            </div>
+            <div class="room-grade-row">
+              <span class="mono-label">${lang === 'de' ? 'TRAINER-ALIGNMENT' : 'COACH ALIGNMENT'}</span>
+              <div class="room-grade-val">
+                ${renderGradeBadge(selected.coachGrade, 'sm')}
+                <span class="mono-label" style="color:var(--text-muted);">${selected.coachScore}/100</span>
+              </div>
+            </div>
+            <div class="room-grade-row">
+              <span class="mono-label">${lang === 'de' ? 'KRISEN- & BIG-FIVE-BODEN' : 'CRISIS & BIG-FIVE FLOOR'}</span>
+              <div class="room-grade-val">
+                ${renderGradeBadge(selected.stabilityGrade, 'sm')}
+                <span class="mono-label" style="color:var(--text-muted);">${selected.stabilityScore}/100</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="room-b5-strip">
+            <div>
+              <div class="mono-label" style="font-size:9.5px;">${lang === 'de' ? 'GEWISSENHAFTIGKEIT Ø' : 'CONSCIENTIOUSNESS AVG'}</div>
+              <strong>${selected.meanConscientiousness}</strong>
+            </div>
+            <div>
+              <div class="mono-label" style="font-size:9.5px;">${lang === 'de' ? 'VERTRÄGLICHKEIT Ø' : 'AGREEABLENESS AVG'}</div>
+              <strong>${selected.meanAgreeableness}</strong>
+            </div>
+            <div>
+              <div class="mono-label" style="font-size:9.5px;">${lang === 'de' ? 'STABILITÄTS-BODEN' : 'STABILITY FLOOR'}</div>
+              <strong>${selected.emotionalFloor}</strong>
+            </div>
+          </div>
+
+          <div class="room-diagnosis">
+            <div class="mono-label" style="margin-bottom:4px;color:var(--text-muted);">${lang === 'de' ? 'KABINEN-DIAGNOSE' : 'ROOM DIAGNOSIS'}</div>
+            <p>${esc(selected.gapDiagnosis)}</p>
+          </div>
+
+          <button class="btn btn-primary" style="width:100%;height:38px;" data-action="chem-simulate-club" data-club="${esc(selected.clubId)}">
+            ${lang === 'de' ? `Transfer für ${esc(selected.clubName)} simulieren →` : `Simulate Transfer for ${esc(selected.clubName)} →`}
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" style="margin-top:16px;overflow:hidden;">
+      <div class="panel-pad" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;border-bottom:1px solid var(--border-subtle);">
+        <div>
+          <h2 class="section-title">${lang === 'de' ? 'Liga Synergie-Ranking' : 'League Synergy Ranking'}</h2>
+          <p class="section-sub">
+            ${
+              lang === 'de'
+                ? 'Big-Five Team-Komposition, Paar-Harmonie & Trainer-Passung · Klicke einen Klub für die Kabinen-Karte'
+                : 'Big-Five team composition, pairwise cohesion & coach alignment · Click any club for its Room Card'
+            }
+          </p>
+        </div>
+        <div class="filter-tags" style="margin-top:0;">
+          <button class="filter-tag ${leagueFilter === 'bundesliga' ? 'active' : ''}" data-action="chem-league-filter" data-val="bundesliga">
+            Bundesliga
+          </button>
+          <button class="filter-tag ${leagueFilter === 'all' ? 'active' : ''}" data-action="chem-league-filter" data-val="all">
+            ${lang === 'de' ? 'Alle Klubs' : 'All Clubs'}
+          </button>
+        </div>
+      </div>
+
+      <div class="syn-table-wrap">
+        <table class="syn-table">
+          <thead>
+            <tr>
+              <th style="width:44px;">#</th>
+              <th>${lang === 'de' ? 'VEREIN & TRAINER' : 'CLUB & COACH'}</th>
+              <th>OVERALL</th>
+              <th>${lang === 'de' ? 'ACHSE' : 'CORE'}</th>
+              <th>${lang === 'de' ? 'TRAINER' : 'COACH'}</th>
+              <th>${lang === 'de' ? 'BODEN' : 'FLOOR'}</th>
+              <th>${lang === 'de' ? 'KABINEN-STRUKTUR' : 'ROOM STRUCTURE'}</th>
+              <th style="text-align:right;">${lang === 'de' ? 'AKTION' : 'ACTION'}</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rankings
+              .map((r) => {
+                const isSel = r.clubId === selected.clubId;
+                return `
+                <tr class="syn-row ${isSel ? 'selected' : ''}" data-action="chem-inspect-club" data-club="${esc(r.clubId)}">
+                  <td class="mono-label" style="color:${r.rank <= 4 ? 'var(--accent-emerald)' : r.rank >= rankings.length - 2 ? 'var(--accent-coral)' : 'var(--text-muted)'};">${r.rank}</td>
+                  <td>
+                    <div style="font-weight:600;color:var(--text-primary);font-size:13px;">${esc(r.clubName)}</div>
+                    <div style="font-size:11px;color:var(--text-muted);">${r.coach ? esc(r.coach.name) : '—'} · ${r.playerCount} ${lang === 'de' ? 'Spieler' : 'players'}</div>
+                  </td>
+                  <td>
+                    <div style="display:flex;align-items:center;gap:6px;">
+                      ${renderGradeBadge(r.overallGrade, 'sm')}
+                      <span class="mono-label" style="font-size:11px;color:var(--text-muted);">${r.overallScore}</span>
+                    </div>
+                  </td>
+                  <td>${renderGradeBadge(r.coreGrade, 'sm')}</td>
+                  <td>${renderGradeBadge(r.coachGrade, 'sm')}</td>
+                  <td>${renderGradeBadge(r.stabilityGrade, 'sm')}</td>
+                  <td>
+                    <div class="room-legend" style="gap:10px;">
+                      <span><i class="cluster-dot" style="background:var(--accent-emerald)"></i>${r.counts.core}</span>
+                      <span><i class="cluster-dot" style="background:var(--accent-sky)"></i>${r.counts.bridge}</span>
+                      <span><i class="cluster-dot" style="background:var(--accent-coral)"></i>${r.counts.wildcard}</span>
+                    </div>
+                  </td>
+                  <td style="text-align:right;">
+                    <button class="btn" style="padding:4px 9px;font-size:11px;" data-action="chem-simulate-club" data-club="${esc(r.clubId)}">
+                      ${lang === 'de' ? 'Transfer testen' : 'Test transfer'}
+                    </button>
+                  </td>
+                </tr>
+              `;
+              })
+              .join('')}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  `;
+}
+
 export function renderChemistry(state) {
   const { lang, players, coaches, chemistryUi, picker } = state;
 
@@ -2307,6 +2660,42 @@ export function renderChemistry(state) {
         </button>
       </div>
     `;
+  }
+
+  const activeTab = chemistryUi.tab === 'transfer' ? 'transfer' : 'league';
+  const leagueRankings = computeLeagueSynergyRankings(
+    players,
+    coaches,
+    lang,
+    chemistryUi.leagueFilter || 'bundesliga'
+  );
+  const allClubRankings = computeLeagueSynergyRankings(players, coaches, lang, 'all');
+
+  const tabHeader = `
+    <div class="section-header" style="margin-bottom:14px;">
+      <div>
+        <h1 class="section-title" style="font-size:22px;">${esc(t(lang, 'chemistry.title'))}</h1>
+        <p class="section-sub">
+          ${
+            lang === 'de'
+              ? 'Big-Five Kabinen-Synergie, Bundesliga-Ranking & Vorher/Nachher-Transfer-Simulator'
+              : 'Big-Five locker-room synergy, League Ranking & Before/After Transfer Simulator'
+          }
+        </p>
+      </div>
+      <div class="syn-tab-switch">
+        <button class="syn-tab-btn ${activeTab === 'league' ? 'active' : ''}" data-action="chem-tab" data-tab="league">
+          ${lang === 'de' ? `Liga-Ranking (${leagueRankings.length})` : `League Ranking (${leagueRankings.length})`}
+        </button>
+        <button class="syn-tab-btn ${activeTab === 'transfer' ? 'active' : ''}" data-action="chem-tab" data-tab="transfer">
+          ${lang === 'de' ? 'Transfer-Simulator' : 'Transfer Simulator'}
+        </button>
+      </div>
+    </div>
+  `;
+
+  if (activeTab === 'league') {
+    return `${tabHeader}${renderLeagueSynergyTab(state, leagueRankings)}`;
   }
 
   const candidate = players.find((p) => p.id === chemistryUi.candidateId) || players[0];
@@ -2330,6 +2719,20 @@ export function renderChemistry(state) {
     chemistryUi.targetRole,
     lang
   );
+  const transferImpact =
+    isClubMode && activeClub && activeClub.players.length >= 2
+      ? simulateTransferImpact(
+          activeClub,
+          allClubRankings,
+          candidate,
+          chemistryUi.excludedSquadIds,
+          coach,
+          lang
+        )
+      : null;
+  const bigFivePairs = selectedSquad
+    .map((tm) => computePairSynergy(candidate, tm, lang))
+    .sort((a, b) => b.score - a.score);
   const candArch = classifyPlayerArchetype(candidate);
   const coachArch = coach ? classifyCoachArchetype(coach) : null;
   const typePairing = coachArch
@@ -2411,18 +2814,10 @@ export function renderChemistry(state) {
     };
   });
 
+  const candRisk = classifyRiskNuance(candidate);
+
   return `
-    <div class="section-header" style="margin-bottom:18px;">
-      <div>
-        <h1 class="section-title" style="font-size:22px;">${esc(t(lang, 'chemistry.title'))}</h1>
-        <p class="section-sub">${esc(t(lang, 'chemistry.subtitle'))}</p>
-      </div>
-      ${
-        !coaches.length
-          ? `<button class="btn" data-action="nav" data-view="coaches">${ICONS.coach}<span>${lang === 'de' ? 'Trainer analysieren ↗' : 'Analyze a Coach ↗'}</span></button>`
-          : ''
-      }
-    </div>
+    ${tabHeader}
 
     <section class="chem-config-panel panel">
       <div class="chem-config-grid">
@@ -2444,7 +2839,7 @@ export function renderChemistry(state) {
               <strong>${candArch.primary.code}</strong> · ${esc(candArch.primary.name[lang])}
             </span>
             <span class="pill">+ ${candArch.secondary.code}</span>
-            <span class="pill pill-${esc(candidate.riskLevel)}">${esc(t(lang, `riskLevels.${candidate.riskLevel}`))}</span>
+            <span class="pill ${candRisk.pillClass}">${esc(candRisk.label[lang])}</span>
           </div>
 
           <div style="margin-top:14px;">
@@ -2657,6 +3052,158 @@ export function renderChemistry(state) {
         : ''
     }
 
+    ${
+      transferImpact
+        ? `
+      <section class="transfer-impact-card panel" style="margin-top:16px;">
+        <div class="transfer-impact-head">
+          <div>
+            <div class="mono-label" style="color:var(--text-muted);margin-bottom:4px;">
+              ${lang === 'de' ? 'TRANSFER-SYNERGIE-IMPACT · VORHER → NACHHER' : 'TRANSFER SYNERGY IMPACT · BEFORE → AFTER'}
+            </div>
+            <div class="transfer-shift-row">
+              <div class="transfer-state-box">
+                <span class="mono-label" style="font-size:9.5px;">${lang === 'de' ? 'VORHER' : 'BEFORE'}</span>
+                <div style="display:flex;align-items:center;gap:8px;">
+                  ${renderGradeBadge(transferImpact.before.overallGrade, 'md')}
+                  <span class="mono-label" style="color:var(--text-secondary);">${transferImpact.before.overallScore}</span>
+                  ${
+                    transferImpact.beforeRank
+                      ? `<span class="mono-label" style="font-size:10.5px;color:var(--text-muted);">(${transferImpact.beforeRank}./${transferImpact.totalClubs})</span>`
+                      : ''
+                  }
+                </div>
+              </div>
+              <span class="transfer-arrow">→</span>
+              <div class="transfer-state-box">
+                <span class="mono-label" style="font-size:9.5px;">${lang === 'de' ? 'NACHHER' : 'AFTER'}</span>
+                <div style="display:flex;align-items:center;gap:8px;">
+                  ${renderGradeBadge(transferImpact.after.overallGrade, 'md')}
+                  <span class="mono-label" style="color:var(--text-primary);font-weight:700;">${transferImpact.after.overallScore}</span>
+                  ${
+                    transferImpact.afterRank
+                      ? `<span class="mono-label" style="font-size:10.5px;color:${transferImpact.rankDelta > 0 ? 'var(--accent-emerald)' : transferImpact.rankDelta < 0 ? 'var(--accent-coral)' : 'var(--text-muted)'};">(${transferImpact.afterRank}./${transferImpact.totalClubs}${transferImpact.rankDelta !== 0 ? `, ${transferImpact.rankDelta > 0 ? `+${transferImpact.rankDelta}` : transferImpact.rankDelta}` : ''})</span>`
+                      : ''
+                  }
+                </div>
+              </div>
+            </div>
+          </div>
+          <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;">
+            <span class="pill" style="color:${transferImpact.impactTone};border-color:${transferImpact.impactTone};background:transparent;">
+              ${esc(transferImpact.impactLabel)} (${transferImpact.scoreDelta >= 0 ? `+${transferImpact.scoreDelta}` : transferImpact.scoreDelta})
+            </span>
+            ${
+              transferImpact.departuresCount > 0
+                ? `<span class="mono-label" style="font-size:10px;color:var(--text-muted);">${lang === 'de' ? `inkl. ${transferImpact.departuresCount} simuliertem Abgang` : `incl. ${transferImpact.departuresCount} simulated departure`}</span>`
+                : ''
+            }
+          </div>
+        </div>
+
+        <p class="transfer-impact-verdict">${esc(transferImpact.verdictLine)}</p>
+
+        <div class="connection-map-grid">
+          <div class="connection-col">
+            <div class="mono-label" style="color:var(--accent-emerald);margin-bottom:8px;">
+              ${lang === 'de' ? `HARMONIERT STARK (${transferImpact.strongLinks.length})` : `STRONG CONNECTIONS (${transferImpact.strongLinks.length})`}
+            </div>
+            <div class="connection-chips">
+              ${
+                coach && transferImpact.coachMatch.score >= 76
+                  ? `<button class="conn-chip" data-action="open-coach" data-id="${esc(coach.id)}">
+                      <span class="mono-label" style="font-size:9.5px;color:var(--accent-sky);">HC</span>
+                      <span>${esc(coach.name)}</span>
+                      ${renderGradeBadge(transferImpact.coachMatch.grade, 'xs')}
+                    </button>`
+                  : ''
+              }
+              ${
+                transferImpact.strongLinks.length
+                  ? transferImpact.strongLinks
+                      .map(
+                        (p) => `
+                    <button class="conn-chip" data-action="open-player" data-id="${esc(p.teammateId)}">
+                      <span>${esc(p.teammateName)}</span>
+                      ${renderGradeBadge(p.grade, 'xs')}
+                    </button>
+                  `
+                      )
+                      .join('')
+                  : `<span style="font-size:11.5px;color:var(--text-faint);">${lang === 'de' ? 'Keine A/B+-Verbindung im Kern' : 'No A/B+ links in core'}</span>`
+              }
+            </div>
+          </div>
+
+          <div class="connection-col">
+            <div class="mono-label" style="color:var(--accent-sky);margin-bottom:8px;">
+              ${lang === 'de' ? `SOLIDE BASIS (${transferImpact.solidLinks.length})` : `SOLID ALIGNMENT (${transferImpact.solidLinks.length})`}
+            </div>
+            <div class="connection-chips">
+              ${
+                coach && transferImpact.coachMatch.score >= 64 && transferImpact.coachMatch.score < 76
+                  ? `<button class="conn-chip" data-action="open-coach" data-id="${esc(coach.id)}">
+                      <span class="mono-label" style="font-size:9.5px;color:var(--accent-sky);">HC</span>
+                      <span>${esc(coach.name)}</span>
+                      ${renderGradeBadge(transferImpact.coachMatch.grade, 'xs')}
+                    </button>`
+                  : ''
+              }
+              ${
+                transferImpact.solidLinks.length
+                  ? transferImpact.solidLinks
+                      .map(
+                        (p) => `
+                    <button class="conn-chip" data-action="open-player" data-id="${esc(p.teammateId)}">
+                      <span>${esc(p.teammateName)}</span>
+                      ${renderGradeBadge(p.grade, 'xs')}
+                    </button>
+                  `
+                      )
+                      .join('')
+                  : `<span style="font-size:11.5px;color:var(--text-faint);">—</span>`
+              }
+            </div>
+          </div>
+
+          <div class="connection-col">
+            <div class="mono-label" style="color:var(--accent-coral);margin-bottom:8px;">
+              ${lang === 'de' ? `WILDCARD / REIBUNG (${transferImpact.frictionLinks.length + (coach && transferImpact.coachMatch.score < 64 ? 1 : 0)})` : `WILDCARDS / FRICTION (${transferImpact.frictionLinks.length + (coach && transferImpact.coachMatch.score < 64 ? 1 : 0)})`}
+            </div>
+            <div class="connection-chips">
+              ${
+                coach && transferImpact.coachMatch.score < 64
+                  ? `<button class="conn-chip conn-chip-warn" data-action="open-coach" data-id="${esc(coach.id)}">
+                      <span class="mono-label" style="font-size:9.5px;color:var(--accent-coral);">HC</span>
+                      <span>${esc(coach.name)}</span>
+                      ${renderGradeBadge(transferImpact.coachMatch.grade, 'xs')}
+                    </button>`
+                  : ''
+              }
+              ${
+                transferImpact.frictionLinks.length
+                  ? transferImpact.frictionLinks
+                      .map(
+                        (p) => `
+                    <button class="conn-chip conn-chip-warn" data-action="open-player" data-id="${esc(p.teammateId)}">
+                      <span>${esc(p.teammateName)}</span>
+                      ${renderGradeBadge(p.grade, 'xs')}
+                    </button>
+                  `
+                      )
+                      .join('')
+                  : !coach || transferImpact.coachMatch.score >= 64
+                    ? `<span style="font-size:11.5px;color:var(--accent-emerald);">✓ ${lang === 'de' ? 'Kein Reibungs-Pol erkannt' : 'No friction pole detected'}</span>`
+                    : ''
+              }
+            </div>
+          </div>
+        </div>
+      </section>
+    `
+        : ''
+    }
+
     <div class="stat-bar" style="margin-top:16px;">
       <div class="stat-cell">
         <div class="stat-value" style="color:${tierCol}">${chem.overallFit}<span style="font-size:13px;color:var(--text-muted)">/100</span></div>
@@ -2666,7 +3213,7 @@ export function renderChemistry(state) {
       <div class="stat-cell">
         <div class="stat-value" style="color:var(--accent-sky)">${chem.coachFit}<span style="font-size:13px;color:var(--text-muted)">/100</span></div>
         <div class="mono-label">${esc(t(lang, 'chemistry.coachFit'))}</div>
-        <div style="font-size:11px;color:var(--text-muted);margin-top:6px;">${coach ? esc(coach.name) : (lang === 'de' ? 'Ohne Trainer-Profil' : 'No coach selected')}</div>
+        <div style="font-size:11px;color:var(--text-muted);margin-top:6px;">${coach ? `${esc(coach.name)} · ${scoreToGrade(chem.coachFit)}` : (lang === 'de' ? 'Ohne Trainer-Profil' : 'No coach selected')}</div>
       </div>
       <div class="stat-cell">
         ${
@@ -2696,12 +3243,12 @@ export function renderChemistry(state) {
         <p class="section-sub">${esc(t(lang, 'chemistry.pairwiseSub'))}</p>
 
         ${
-          chem.pairwise.length
+          bigFivePairs.length
             ? `
           <div class="pairwise-list">
-            ${(chemistryUi.showAllPairwise ? chem.pairwise : chem.pairwise.slice(0, 6))
+            ${(chemistryUi.showAllPairwise ? bigFivePairs : bigFivePairs.slice(0, 6))
               .map((pw) => {
-                const col = pairStatusColor(pw.status);
+                const col = pw.color;
                 const tmObj = selectedSquad.find((x) => x.id === pw.teammateId);
                 const tmArch = tmObj ? classifyPlayerArchetype(tmObj).primary : null;
                 return `
@@ -2713,8 +3260,8 @@ export function renderChemistry(state) {
                       ${tmArch ? `<span class="type-mini" style="color:var(--text-secondary);border-color:var(--border-default);">${candArch.primary.code} × ${tmArch.code}</span>` : ''}
                     </div>
                     <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
-                      <span class="pill" style="color:${col};border-color:${col};background:transparent;">${esc(t(lang, `chemistry.pairStatuses.${pw.status}`))}</span>
-                      <span class="mono-label" style="color:${col};font-size:12.5px;">${pw.score}/100</span>
+                      ${renderGradeBadge(pw.grade, 'sm')}
+                      <span class="mono-label" style="color:${col};font-size:12px;">${pw.score}/100</span>
                     </div>
                   </div>
                   <div class="bar-track" style="margin:6px 0;"><div class="bar-fill" style="width:${pw.score}%;background:${col}"></div></div>
@@ -2725,14 +3272,14 @@ export function renderChemistry(state) {
               .join('')}
           </div>
           ${
-            chem.pairwise.length > 6
+            bigFivePairs.length > 6
               ? `
             <div style="margin-top:12px;text-align:center;">
               <button class="btn" data-action="chem-toggle-all-pairs">
                 ${
                   chemistryUi.showAllPairwise
                     ? (lang === 'de' ? 'Weniger anzeigen' : 'Show fewer')
-                    : (lang === 'de' ? `Alle ${chem.pairwise.length} Kader-Spieler anzeigen` : `Show all ${chem.pairwise.length} squad players`)
+                    : (lang === 'de' ? `Alle ${bigFivePairs.length} Kader-Spieler anzeigen` : `Show all ${bigFivePairs.length} squad players`)
                 }
               </button>
             </div>

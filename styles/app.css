@@ -2490,6 +2490,539 @@ button {
   }
 }
 
+/* ==================== BIG-FIVE OCEAN & LIWC PSYCHOLINGUISTICS ==================== */
+.bigfive-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 10px;
+}
+
+.bigfive-card {
+  padding: 12px 13px;
+  background: var(--bg-inset);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  display: flex;
+  flex-direction: column;
+}
+
+.bigfive-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.bigfive-code {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--border-default);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.bigfive-score {
+  font-family: var(--font-mono);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.bigfive-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.bigfive-desc {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  line-height: 1.4;
+  margin-top: 2px;
+}
+
+.psych-liwc-strip {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.psych-liwc-cell {
+  padding: 9px 11px;
+  background: var(--bg-inset);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+}
+
+.psych-liwc-val {
+  font-family: var(--font-mono);
+  font-size: 15px;
+  font-weight: 700;
+  margin: 4px 0 2px;
+}
+
+.psych-liwc-sub {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  line-height: 1.35;
+}
+
+/* ==================== LEAGUE SYNERGY, ROOM CARD & TRANSFER IMPACT ==================== */
+.syn-tab-switch {
+  display: inline-flex;
+  padding: 3px;
+  background: var(--bg-inset);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  gap: 3px;
+}
+
+.syn-tab-btn {
+  padding: 6px 13px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  border-radius: var(--radius-xs);
+  transition: background 0.14s, color 0.14s;
+}
+
+.syn-tab-btn:hover {
+  color: var(--text-primary);
+}
+
+.syn-tab-btn.active {
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  border: 1px solid var(--border-strong);
+}
+
+.syn-grade {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  border: 1px solid transparent;
+  border-radius: var(--radius-xs);
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+
+.syn-grade-lg {
+  font-size: 20px;
+  min-width: 48px;
+  height: 38px;
+  padding: 0 10px;
+}
+
+.syn-grade-md {
+  font-size: 14px;
+  min-width: 36px;
+  height: 26px;
+  padding: 0 7px;
+}
+
+.syn-grade-sm {
+  font-size: 11.5px;
+  min-width: 28px;
+  height: 21px;
+  padding: 0 5px;
+}
+
+.syn-grade-xs {
+  font-size: 10px;
+  min-width: 22px;
+  height: 17px;
+  padding: 0 4px;
+}
+
+.room-card {
+  overflow: hidden;
+}
+
+.room-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 20px;
+  background: var(--bg-inset);
+  border-bottom: 1px solid var(--border-subtle);
+  flex-wrap: wrap;
+}
+
+.room-card-title {
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+  margin-top: 3px;
+}
+
+.room-card-verdict-wrap {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.room-card-headline {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  text-align: right;
+  max-width: 320px;
+}
+
+.room-card-body {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+}
+
+.room-roster-col {
+  padding: 16px 20px;
+  border-right: 1px solid var(--border-subtle);
+}
+
+.room-metrics-col {
+  padding: 16px 20px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.room-col-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.room-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+.room-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.cluster-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.room-coach-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 11px;
+  background: var(--bg-inset);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  margin-bottom: 10px;
+  cursor: pointer;
+  transition: border-color 0.14s, background 0.14s;
+}
+
+.room-coach-row:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-elevated);
+}
+
+.room-player-list {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.room-player-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border-subtle);
+  text-align: left;
+  transition: background 0.12s;
+}
+
+.room-player-row:last-child {
+  border-bottom: none;
+}
+
+.room-player-row:hover {
+  background: var(--bg-hover);
+}
+
+.room-player-left,
+.room-player-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.room-pos-tag {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-xs);
+  padding: 1px 5px;
+  min-width: 30px;
+  text-align: center;
+}
+
+.room-player-name {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.room-grade-grid {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-inset);
+}
+
+.room-grade-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.room-grade-row:last-child {
+  border-bottom: none;
+}
+
+.room-grade-val {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.room-b5-strip {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--bg-inset);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+}
+
+.room-b5-strip strong {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 15px;
+  color: var(--text-primary);
+  margin-top: 3px;
+}
+
+.room-diagnosis {
+  padding: 10px 12px;
+  background: var(--bg-inset);
+  border-left: 2px solid var(--border-strong);
+  border-radius: var(--radius-xs);
+}
+
+.room-diagnosis p {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+.syn-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.syn-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.syn-table th {
+  text-align: left;
+  padding: 10px 14px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+  background: var(--bg-inset);
+  border-bottom: 1px solid var(--border-subtle);
+  white-space: nowrap;
+}
+
+.syn-table td {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border-subtle);
+  vertical-align: middle;
+}
+
+.syn-row {
+  cursor: pointer;
+  transition: background 0.12s;
+}
+
+.syn-row:hover {
+  background: var(--bg-hover);
+}
+
+.syn-row.selected {
+  background: rgba(244, 244, 246, 0.05);
+}
+
+.syn-row.selected td:first-child {
+  box-shadow: inset 2px 0 0 var(--text-primary);
+}
+
+/* Transfer Before -> After Impact Card */
+.transfer-impact-card {
+  padding: 18px 20px;
+}
+
+.transfer-impact-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.transfer-shift-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 6px;
+  flex-wrap: wrap;
+}
+
+.transfer-state-box {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 12px;
+  background: var(--bg-inset);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+}
+
+.transfer-arrow {
+  font-family: var(--font-mono);
+  font-size: 18px;
+  color: var(--text-muted);
+}
+
+.transfer-impact-verdict {
+  margin-top: 14px;
+  padding: 11px 14px;
+  background: var(--bg-inset);
+  border-left: 2px solid var(--border-strong);
+  border-radius: var(--radius-xs);
+  font-size: 13.5px;
+  color: var(--text-primary);
+  line-height: 1.55;
+}
+
+.connection-map-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.connection-col {
+  padding: 12px 13px;
+  background: var(--bg-inset);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+}
+
+.connection-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.conn-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  font-size: 12px;
+  color: var(--text-primary);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-xs);
+  transition: border-color 0.12s, background 0.12s;
+}
+
+.conn-chip:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-hover);
+}
+
+.conn-chip-warn {
+  border-color: var(--accent-coral-border);
+}
+
+@media (max-width: 1080px) {
+  .bigfive-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .room-card-body {
+    grid-template-columns: 1fr;
+  }
+  .room-roster-col {
+    border-right: none;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .connection-map-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 720px) {
+  .bigfive-grid,
+  .psych-liwc-strip {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* ==================== PRINT / EXECUTIVE BRIEF MODE ==================== */
 @media print {
   body {
