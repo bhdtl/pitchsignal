@@ -535,6 +535,8 @@ export function normalizeLeagueKey(rawLeague) {
     .trim();
   if (!low) return 'other';
   if (low.includes('bundesliga') && low.includes('2')) return 'bundesliga2';
+  if (low.includes('3.') && low.includes('liga')) return '3-liga';
+  if (low === '3 liga' || low === '3-liga' || low === '3.liga') return '3-liga';
   if (low.includes('bundesliga') && low.includes('3')) return '3-liga';
   if (low.includes('bundesliga')) return 'bundesliga';
   return low.replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'other';
@@ -553,7 +555,9 @@ export function extractLeaguesFromData(players, coaches) {
         ? 'Bundesliga'
         : key === 'bundesliga2'
           ? '2. Bundesliga'
-          : cl.league || 'Other';
+          : key === '3-liga'
+            ? '3. Liga'
+            : cl.league || 'Other';
     if (!map.has(key)) {
       map.set(key, { id: key, name: displayName, clubCount: 0, playerCount: 0 });
     }

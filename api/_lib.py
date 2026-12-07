@@ -128,6 +128,9 @@ TIER1_PRIMARY_DOMAINS = (
     "srf.ch",
     "liga2-online.de",
     "liga3-online.de",
+    "reviersport.de",
+    "magentasport.de",
+    "fupa.net",
     "sport1.de",
     "ndr.de",
     "mdr.de",
@@ -761,7 +764,7 @@ def discover_player_sources(
         (
             "yt_recent",
             lambda: tavily_search(
-                f'"{player_name}"{hint_q} interview OR "post match" OR "nach dem spiel" OR Sky OR DAZN OR Sportschau',
+                f'"{player_name}"{hint_q} interview OR "post match" OR "nach dem spiel" OR Sky OR DAZN OR MagentaSport OR Sportschau',
                 max_results=8,
                 include_domains=["youtube.com", "youtu.be"],
                 include_raw_content=False,

@@ -1,0 +1,187 @@
+{
+  "league": "3. Liga",
+  "season": "2026/27",
+  "verifiedDate": "2026-12-07",
+  "clubs": [
+    {
+      "club": "Fortuna Düsseldorf",
+      "coach": "Jens Langeneke",
+      "players": [
+        { "name": "Matthias Zimmermann", "position": "RB" },
+        { "name": "Dominique Heintz", "position": "CB" },
+        { "name": "Philipp Förster", "position": "CAM" },
+        { "name": "Fabian Schleusener", "position": "ST" }
+      ]
+    },
+    {
+      "club": "SC Preußen Münster",
+      "coach": "Kieran Schulze-Marmeling",
+      "players": [
+        { "name": "Niko Koulis", "position": "CB" },
+        { "name": "Joshua Mees", "position": "LW" },
+        { "name": "Morten Behrens", "position": "GK" },
+        { "name": "Rico Preißinger", "position": "CDM" }
+      ]
+    },
+    {
+      "club": "MSV Duisburg",
+      "coach": "Dietmar Hirsch",
+      "players": [
+        { "name": "Rasim Bulić", "position": "CDM" },
+        { "name": "Max Besuschkow", "position": "CM" },
+        { "name": "Joshua Bitter", "position": "RB" },
+        { "name": "Lex-Tyger Lobinger", "position": "ST" }
+      ]
+    },
+    {
+      "club": "Rot-Weiss Essen",
+      "coach": "Uwe Koschinat",
+      "players": [
+        { "name": "Jakob Golz", "position": "GK" },
+        { "name": "Lucas Brumme", "position": "LB" },
+        { "name": "Marvin Obuz", "position": "RW" },
+        { "name": "Dickson Abiama", "position": "ST" }
+      ]
+    },
+    {
+      "club": "FC Hansa Rostock",
+      "coach": "André Breitenreiter",
+      "players": [
+        { "name": "Franz Pfanne", "position": "CB" },
+        { "name": "Andreas Voglsammer", "position": "ST" },
+        { "name": "Ahmet Gürleyen", "position": "CB" },
+        { "name": "Leon Dajaku", "position": "LW" }
+      ]
+    },
+    {
+      "club": "Alemannia Aachen",
+      "coach": "Mersad Selimbegović",
+      "players": [
+        { "name": "Manuel Riemann", "position": "GK" },
+        { "name": "Gideon Jung", "position": "CB" },
+        { "name": "Lukas Scepanik", "position": "LB" },
+        { "name": "Valmir Sulejmani", "position": "ST" }
+      ]
+    },
+    {
+      "club": "SV Wehen Wiesbaden",
+      "coach": "Jochen Seitz",
+      "players": [
+        { "name": "Florian Hübner", "position": "CB" },
+        { "name": "Florian Stritzel", "position": "GK" },
+        { "name": "Michael Schultz", "position": "CB" },
+        { "name": "Philipp Hercher", "position": "RB" }
+      ]
+    },
+    {
+      "club": "FC Viktoria Köln",
+      "coach": "Marian Wilhelm",
+      "players": [
+        { "name": "Christoph Greger", "position": "CB" },
+        { "name": "David Otto", "position": "ST" },
+        { "name": "Taylan Duman", "position": "CM" },
+        { "name": "Kilian Jakob", "position": "LB" }
+      ]
+    },
+    {
+      "club": "1. FC Saarbrücken",
+      "coach": "Argirios Giannikis",
+      "players": [
+        { "name": "Patrick Sontheimer", "position": "CDM" },
+        { "name": "Kai Brünker", "position": "ST" },
+        { "name": "Florian Pick", "position": "LW" },
+        { "name": "Christian Kühlwetter", "position": "ST" }
+      ]
+    },
+    {
+      "club": "SV Waldhof Mannheim",
+      "coach": "Asif Saric",
+      "players": [
+        { "name": "Terrence Boyd", "position": "ST" },
+        { "name": "Lukas Klünter", "position": "RB" },
+        { "name": "Maximilian Thalhammer", "position": "CDM" },
+        { "name": "Claudio Kammerknecht", "position": "CB" }
+      ]
+    },
+    {
+      "club": "SC Verl",
+      "coach": "Orest Shala",
+      "players": [
+        { "name": "Kasim Rabihic", "position": "LW" },
+        { "name": "Niko Kijewski", "position": "LB" },
+        { "name": "Dominik Martinovic", "position": "ST" },
+        { "name": "Yari Otto", "position": "CM" }
+      ]
+    },
+    {
+      "club": "FC Ingolstadt 04",
+      "coach": "Achim Beierlorzer",
+      "players": [
+        { "name": "Lukas Fröde", "position": "CDM" },
+        { "name": "Simon Lorenz", "position": "CB" },
+        { "name": "Yannick Deichmann", "position": "CM" },
+        { "name": "Vinko Šapina", "position": "CDM" }
+      ]
+    },
+    {
+      "club": "SSV Jahn Regensburg",
+      "coach": "Sascha Hildmann",
+      "players": [
+        { "name": "Felix Strauss", "position": "CB" },
+        { "name": "Adrian Fein", "position": "CDM" },
+        { "name": "Lukas Mühl", "position": "CB" },
+        { "name": "Benedikt Saller", "position": "RB" }
+      ]
+    },
+    {
+      "club": "FC Würzburger Kickers",
+      "coach": "Michael Schiele",
+      "players": [
+        { "name": "Daniel Hägele", "position": "CB" },
+        { "name": "David Kinsombi", "position": "CM" },
+        { "name": "Philipp Ochs", "position": "LW" },
+        { "name": "Tarsis Bonga", "position": "RW" }
+      ]
+    },
+    {
+      "club": "SV Meppen",
+      "coach": "Lucas Beniermann",
+      "players": [
+        { "name": "Jonas Fedl", "position": "CB" },
+        { "name": "Moritz Heyer", "position": "CB" },
+        { "name": "Erik Zenga", "position": "CDM" },
+        { "name": "Simon Engelmann", "position": "ST" }
+      ]
+    },
+    {
+      "club": "SC Fortuna Köln",
+      "coach": "Iraklis Metaxas",
+      "players": [
+        { "name": "Robin Afamefuna", "position": "LB" },
+        { "name": "Hamadi Al Ghaddioui", "position": "ST" },
+        { "name": "Rafael García", "position": "LW" },
+        { "name": "Jasper Löffelsend", "position": "CM" }
+      ]
+    },
+    {
+      "club": "SG Sonnenhof Großaspach",
+      "coach": "Pascal Reinhardt",
+      "players": [
+        { "name": "Volkan Çeliktas", "position": "CB" },
+        { "name": "Levin Öztunalı", "position": "CM" },
+        { "name": "Fabian Eisele", "position": "ST" },
+        { "name": "Antonis Aidonis", "position": "CB" }
+      ]
+    },
+    {
+      "club": "TSV Havelse",
+      "coach": "Samir Ferchichi",
+      "players": [
+        { "name": "Kwasi Wriedt", "position": "ST" },
+        { "name": "Niklas Tauer", "position": "CDM" },
+        { "name": "Semi Belkahia", "position": "CB" },
+        { "name": "Kevin Schumacher", "position": "LW" }
+      ]
+    }
+  ]
+}
