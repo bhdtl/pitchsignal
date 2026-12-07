@@ -2698,6 +2698,9 @@ export function renderClubs(state) {
         <button class="syn-tab-btn ${leagueFilter === 'bundesliga' ? 'active' : ''}" data-action="chem-league-filter" data-val="bundesliga">
           Bundesliga
         </button>
+        <button class="syn-tab-btn ${leagueFilter === 'bundesliga2' ? 'active' : ''}" data-action="chem-league-filter" data-val="bundesliga2">
+          2. Bundesliga
+        </button>
         <button class="syn-tab-btn ${leagueFilter === 'all' ? 'active' : ''}" data-action="chem-league-filter" data-val="all">
           ${lang === 'de' ? 'Alle Klubs' : 'All Clubs'}
         </button>
@@ -2895,16 +2898,19 @@ export function renderChemistry(state) {
   const availableTeammates = players.filter((p) => p.id !== candidate.id);
   const unselectedTeammates = availableTeammates.filter((p) => !chemistryUi.squadIds.includes(p.id));
 
-  // Match the club's own league table (e.g. 18 Bundesliga clubs, never 19!)
-  const isBundesligaClub =
-    activeClub &&
-    (activeClub.league || '').toLowerCase().includes('bundesliga') &&
-    !(activeClub.league || '').toLowerCase().includes('2.');
+  // Match the club's own league table (e.g. 18 Bundesliga or 18 2. Bundesliga clubs)
+  const activeLeagueLow = (activeClub?.league || '').toLowerCase();
+  const clubLeagueFilter =
+    activeLeagueLow.includes('bundesliga') && activeLeagueLow.includes('2.')
+      ? 'bundesliga2'
+      : activeLeagueLow.includes('bundesliga')
+        ? 'bundesliga'
+        : 'all';
   const leagueRankings = computeLeagueSynergyRankings(
     players,
     coaches,
     lang,
-    isBundesligaClub ? 'bundesliga' : 'all'
+    clubLeagueFilter
   );
 
   // ONE single unified Big-Five synergy calculation for the entire page (100% consistent grades A+..D)

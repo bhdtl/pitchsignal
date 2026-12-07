@@ -1,0 +1,205 @@
+{
+  "league": "2. Bundesliga",
+  "season": "2026/27",
+  "verifiedDate": "2026-12-07",
+  "clubs": [
+    {
+      "club": "Hertha BSC",
+      "coach": "Stefan Leitl",
+      "players": [
+        { "name": "Josip Brekalo", "position": "LW" },
+        { "name": "Márton Dárdai", "position": "CB" },
+        { "name": "Paul Seguin", "position": "CM" },
+        { "name": "Linus Gechter", "position": "CB" },
+        { "name": "Marius Gersbeck", "position": "GK" }
+      ]
+    },
+    {
+      "club": "1. FC Nürnberg",
+      "coach": "Miroslav Klose",
+      "players": [
+        { "name": "Jan Reichert", "position": "GK" },
+        { "name": "Julian Justvan", "position": "CAM" },
+        { "name": "Finn Becker", "position": "CM" },
+        { "name": "Christian Mathenia", "position": "GK" },
+        { "name": "Adriano Grimaldi", "position": "ST" }
+      ]
+    },
+    {
+      "club": "1. FC Kaiserslautern",
+      "coach": "Torsten Lieberknecht",
+      "players": [
+        { "name": "Marlon Ritter", "position": "CAM" },
+        { "name": "Julian Krahl", "position": "GK" },
+        { "name": "Fabian Kunze", "position": "CDM" },
+        { "name": "Jan Elvedi", "position": "CB" },
+        { "name": "Mërgim Berisha", "position": "ST" }
+      ]
+    },
+    {
+      "club": "1. FC Magdeburg",
+      "coach": "Petrik Sander",
+      "players": [
+        { "name": "Dominik Reimann", "position": "GK" },
+        { "name": "Barış Atik", "position": "LW" },
+        { "name": "Tobias Müller", "position": "CB" },
+        { "name": "Daniel Heber", "position": "CB" },
+        { "name": "Paul Jaeckel", "position": "CB" }
+      ]
+    },
+    {
+      "club": "VfL Wolfsburg",
+      "coach": "Tobias Strobl",
+      "players": [
+        { "name": "Maximilian Arnold", "position": "CDM" },
+        { "name": "Fabian Reese", "position": "LW" },
+        { "name": "Yannick Gerhardt", "position": "CM" },
+        { "name": "Robert Glatzel", "position": "ST" },
+        { "name": "Hauke Wahl", "position": "CB" }
+      ]
+    },
+    {
+      "club": "1. FC Heidenheim 1846",
+      "coach": "Frank Schmidt",
+      "players": [
+        { "name": "Patrick Mainka", "position": "CB" },
+        { "name": "Jonas Föhrenbach", "position": "LB" },
+        { "name": "Jan Schöppner", "position": "CDM" },
+        { "name": "Marnon Busch", "position": "RB" },
+        { "name": "Mikkel Kaufmann", "position": "ST" }
+      ]
+    },
+    {
+      "club": "FC St. Pauli",
+      "coach": "Marcel Rapp",
+      "players": [
+        { "name": "David Nemeth", "position": "CB" },
+        { "name": "Eric Smith", "position": "CDM" },
+        { "name": "Branimir Hrgota", "position": "CAM" },
+        { "name": "Marcus Mathisen", "position": "CB" },
+        { "name": "Connor Metcalfe", "position": "CM" }
+      ]
+    },
+    {
+      "club": "VfL Bochum",
+      "coach": "Uwe Rösler",
+      "players": [
+        { "name": "Matúš Bero", "position": "CM" },
+        { "name": "Timo Horn", "position": "GK" },
+        { "name": "Philipp Hofmann", "position": "ST" },
+        { "name": "Maximilian Wittek", "position": "LB" },
+        { "name": "Gerrit Holtmann", "position": "LW" }
+      ]
+    },
+    {
+      "club": "Hannover 96",
+      "coach": "Sandro Wagner",
+      "players": [
+        { "name": "Stefán Teitur Þórðarson", "position": "CM" },
+        { "name": "Marcel Hartel", "position": "CAM" },
+        { "name": "Boris Tomiak", "position": "CB" },
+        { "name": "Maurice Neubauer", "position": "LB" },
+        { "name": "Benedikt Pichler", "position": "ST" }
+      ]
+    },
+    {
+      "club": "SV Darmstadt 98",
+      "coach": "Florian Kohfeldt",
+      "players": [
+        { "name": "Marcel Schuhen", "position": "GK" },
+        { "name": "Marco Richter", "position": "CAM" },
+        { "name": "Patric Pfeiffer", "position": "CB" },
+        { "name": "Fabian Nürnberger", "position": "LB" },
+        { "name": "Kai Klefisch", "position": "CDM" }
+      ]
+    },
+    {
+      "club": "Karlsruher SC",
+      "coach": "Maximilian Senft",
+      "players": [
+        { "name": "Marvin Wanitzek", "position": "CAM" },
+        { "name": "Marcel Franke", "position": "CB" },
+        { "name": "Sebastian Jung", "position": "RB" },
+        { "name": "Christoph Kobald", "position": "CB" },
+        { "name": "Moritz Broschinski", "position": "ST" }
+      ]
+    },
+    {
+      "club": "Holstein Kiel",
+      "coach": "Tim Walter",
+      "players": [
+        { "name": "Jonas Meffert", "position": "CDM" },
+        { "name": "Steven Skrzybski", "position": "CAM" },
+        { "name": "Sebastian Schonlau", "position": "CB" },
+        { "name": "Timon Weiner", "position": "GK" },
+        { "name": "Phil Harres", "position": "ST" }
+      ]
+    },
+    {
+      "club": "DSC Arminia Bielefeld",
+      "coach": "Oliver Kirch",
+      "players": [
+        { "name": "Maximilian Bauer", "position": "CB" },
+        { "name": "Jonas Kersken", "position": "GK" },
+        { "name": "Marvin Mehlem", "position": "CM" },
+        { "name": "Stefano Russo", "position": "CDM" },
+        { "name": "Marius Wörl", "position": "CM" }
+      ]
+    },
+    {
+      "club": "SG Dynamo Dresden",
+      "coach": "Thomas Stamm",
+      "players": [
+        { "name": "Niklas Hauptmann", "position": "CM" },
+        { "name": "Vincent Vermeij", "position": "ST" },
+        { "name": "Christoph Daferner", "position": "ST" },
+        { "name": "Nicolai Rapp", "position": "CDM" },
+        { "name": "Lukas Boeder", "position": "CB" }
+      ]
+    },
+    {
+      "club": "SpVgg Greuther Fürth",
+      "coach": "Heiko Vogel",
+      "players": [
+        { "name": "Felix Klaus", "position": "RW" },
+        { "name": "Paul Will", "position": "CDM" },
+        { "name": "Dennis Srbeny", "position": "ST" },
+        { "name": "Shinta Appelkamp", "position": "CAM" },
+        { "name": "Jordan Siebatcheu", "position": "ST" }
+      ]
+    },
+    {
+      "club": "Eintracht Braunschweig",
+      "coach": "Lars Kornetka",
+      "players": [
+        { "name": "Ron-Thorben Hoffmann", "position": "GK" },
+        { "name": "Lino Tempelmann", "position": "CM" },
+        { "name": "Florian Flick", "position": "CDM" },
+        { "name": "Kevin Ehlers", "position": "CB" },
+        { "name": "Aaron Opoku", "position": "LW" }
+      ]
+    },
+    {
+      "club": "FC Energie Cottbus",
+      "coach": "Claus-Dieter Wollitz",
+      "players": [
+        { "name": "Axel Borgmann", "position": "LB" },
+        { "name": "Leonardo Bittencourt", "position": "CM" },
+        { "name": "Tolcay Cigerci", "position": "CAM" },
+        { "name": "Marcel Lotka", "position": "GK" },
+        { "name": "Erik Engelhardt", "position": "ST" }
+      ]
+    },
+    {
+      "club": "VfL Osnabrück",
+      "coach": "Timo Schultz",
+      "players": [
+        { "name": "Jannik Müller", "position": "CB" },
+        { "name": "Robin Meißner", "position": "ST" },
+        { "name": "Adrian Beck", "position": "CM" },
+        { "name": "Leon Flach", "position": "CDM" },
+        { "name": "Patrick Kammerbauer", "position": "CDM" }
+      ]
+    }
+  ]
+}

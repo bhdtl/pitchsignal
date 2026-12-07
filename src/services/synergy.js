@@ -538,9 +538,14 @@ export function computeLeagueSynergyRankings(players, coaches, lang = 'de', leag
           const l = (c.league || '').toLowerCase();
           return l.includes('bundesliga') && !l.includes('2.');
         })
-      : clubs;
+      : leagueFilter === 'bundesliga2'
+        ? clubs.filter((c) => {
+            const l = (c.league || '').toLowerCase();
+            return l.includes('bundesliga') && l.includes('2.');
+          })
+        : clubs;
 
-  const pool = filtered.length >= 3 ? filtered : clubs;
+  const pool = filtered.length >= 1 ? filtered : leagueFilter === 'all' ? clubs : [];
   const evaluated = pool
     .map((cl) => computeClubSynergy(cl, lang))
     .filter(Boolean)

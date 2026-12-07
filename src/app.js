@@ -354,15 +354,18 @@ async function runChemistryBrief() {
     const squadTypeMixSummary = squadMix.entries
       .map((e) => `${e.count}x ${e.arch.code} (${e.arch.name.en})`)
       .join(', ');
-    const isBundesligaClub =
-      activeClub &&
-      (activeClub.league || '').toLowerCase().includes('bundesliga') &&
-      !(activeClub.league || '').toLowerCase().includes('2.');
+    const activeLeagueLow = (activeClub?.league || '').toLowerCase();
+    const clubLeagueFilter =
+      activeLeagueLow.includes('bundesliga') && activeLeagueLow.includes('2.')
+        ? 'bundesliga2'
+        : activeLeagueLow.includes('bundesliga')
+          ? 'bundesliga'
+          : 'all';
     const rankings = computeLeagueSynergyRankings(
       state.players,
       state.coaches,
       'en',
-      isBundesligaClub ? 'bundesliga' : 'all'
+      clubLeagueFilter
     );
     const impact = simulateTransferImpact(
       activeClub,
@@ -886,7 +889,8 @@ document.addEventListener('click', (e) => {
   }
 
   if (action === 'chem-league-filter') {
-    state.chemistryUi.leagueFilter = actionEl.dataset.val === 'all' ? 'all' : 'bundesliga';
+    const v = actionEl.dataset.val;
+    state.chemistryUi.leagueFilter = v === 'all' ? 'all' : v === 'bundesliga2' ? 'bundesliga2' : 'bundesliga';
     render();
     return;
   }
