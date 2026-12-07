@@ -676,6 +676,11 @@ function applyPickerSelection(pickerId, id) {
     state.compareIds[0] = id;
   } else if (pickerId === 'compare-b') {
     state.compareIds[1] = id;
+  } else if (pickerId === 'clubs-league') {
+    state.chemistryUi.leagueFilter = id || 'all';
+    state.chemistryUi.inspectClubId = '';
+  } else if (pickerId === 'clubs-jump') {
+    state.chemistryUi.inspectClubId = id || '';
   } else if (pickerId === 'chem-candidate') {
     state.chemistryUi.candidateId = id;
     state.chemistryUi.squadIds = state.chemistryUi.squadIds.filter((x) => x !== id);

@@ -25,8 +25,10 @@ import {
 import {
   computeLeagueSynergyRankings,
   computePairSynergy,
+  extractLeaguesFromData,
   gradeColor,
   leadershipToGrade,
+  normalizeLeagueKey,
   resilienceToGrade,
   scoreToGrade,
   simulateTransferImpact,
@@ -2682,11 +2684,20 @@ function renderGradeBadge(grade, size = 'md') {
 }
 
 export function renderClubs(state) {
-  const { lang, players, coaches, chemistryUi } = state;
-  const leagueFilter = chemistryUi.leagueFilter || 'bundesliga';
-  const rankings = computeLeagueSynergyRankings(players, coaches, lang, leagueFilter);
+  const { lang, players, coaches, chemistryUi, picker } = state;
+  const leagues = extractLeaguesFromData(players, coaches);
+  const allRankings = computeLeagueSynergyRankings(players, coaches, lang, 'all');
+  const rawFilter = chemistryUi.leagueFilter || (leagues[0]?.id || 'all');
+  const leagueFilter =
+    rawFilter === 'all' || leagues.some((l) => l.id === rawFilter)
+      ? rawFilter
+      : leagues[0]?.id || 'all';
+  const rankings =
+    leagueFilter === 'all'
+      ? allRankings
+      : computeLeagueSynergyRankings(players, coaches, lang, leagueFilter);
 
-  if (!rankings.length) {
+  if (!allRankings.length) {
     return `
       <div class="section-header" style="margin-bottom:18px;">
         <div>
@@ -2718,8 +2729,36 @@ export function renderClubs(state) {
     wildcard: { dot: 'var(--accent-coral)', label: 'Wildcard' },
   };
 
+  const leaguePickerItems = [
+    ...leagues.map((lg) => ({
+      id: lg.id,
+      title: lg.name,
+      subtitle: `${lg.clubCount} ${lang === 'de' ? 'Klubs' : 'clubs'} · ${lg.playerCount} ${lang === 'de' ? 'Spieler' : 'players'}`,
+      badge: `${lg.clubCount}`,
+      initials: lg.name.slice(0, 2).toUpperCase(),
+      searchText: `${lg.name} ${lg.id}`,
+    })),
+    {
+      id: 'all',
+      title: lang === 'de' ? 'Alle Ligen kombiniert' : 'All Leagues Combined',
+      subtitle: `${allRankings.length} ${lang === 'de' ? 'Klubs insgesamt' : 'clubs total'}`,
+      badge: `${allRankings.length}`,
+      initials: 'AL',
+      searchText: 'alle all ligen leagues',
+    },
+  ];
+
+  const clubJumpItems = rankings.map((r) => ({
+    id: r.clubId,
+    title: r.clubName,
+    subtitle: `${r.coach ? r.coach.name : '—'} · ${lang === 'de' ? `Platz ${r.rank}` : `Rank #${r.rank}`}`,
+    badge: r.overallGrade,
+    initials: r.clubName.slice(0, 2).toUpperCase(),
+    searchText: `${r.clubName} ${r.league} ${r.coach?.name || ''}`,
+  }));
+
   return `
-    <div class="section-header" style="margin-bottom:16px;">
+    <div class="section-header" style="margin-bottom:14px;">
       <div>
         <h1 class="section-title" style="font-size:22px;">${esc(t(lang, 'nav.clubs'))}</h1>
         <p class="section-sub">
@@ -2730,20 +2769,38 @@ export function renderClubs(state) {
           }
         </p>
       </div>
-      <div class="syn-tab-switch">
-        <button class="syn-tab-btn ${leagueFilter === 'bundesliga' ? 'active' : ''}" data-action="chem-league-filter" data-val="bundesliga">
-          Bundesliga
-        </button>
-        <button class="syn-tab-btn ${leagueFilter === 'bundesliga2' ? 'active' : ''}" data-action="chem-league-filter" data-val="bundesliga2">
-          2. Bundesliga
-        </button>
-        <button class="syn-tab-btn ${leagueFilter === 'all' ? 'active' : ''}" data-action="chem-league-filter" data-val="all">
-          ${lang === 'de' ? 'Alle Klubs' : 'All Clubs'}
-        </button>
-      </div>
     </div>
 
-    <section class="room-card panel" id="club-room-card">
+    <section class="clubs-toolbar panel">
+      <div class="clubs-toolbar-col">
+        <div class="mono-label" style="color:var(--text-muted);margin-bottom:6px;">${lang === 'de' ? 'LIGA WÄHLEN' : 'SELECT LEAGUE'}</div>
+        ${renderSearchPicker({
+          pickerId: 'clubs-league',
+          items: leaguePickerItems,
+          selectedId: leagueFilter,
+          placeholder: lang === 'de' ? 'Liga suchen...' : 'Search league...',
+          searchPlaceholder: lang === 'de' ? 'Liga filtern (z. B. Bundesliga, Premier League)...' : 'Filter league (e.g. Bundesliga, Premier League)...',
+          emptyLabel: lang === 'de' ? 'Keine Liga gefunden' : 'No matching league',
+          pickerState: picker,
+          accentColor: 'var(--accent-sky)',
+        })}
+      </div>
+      <div class="clubs-toolbar-col">
+        <div class="mono-label" style="color:var(--text-muted);margin-bottom:6px;">${lang === 'de' ? 'KLUB DIREKT ÖFFNEN' : 'JUMP TO CLUB'}</div>
+        ${renderSearchPicker({
+          pickerId: 'clubs-jump',
+          items: clubJumpItems,
+          selectedId: selected.clubId,
+          placeholder: lang === 'de' ? 'Verein suchen...' : 'Search club...',
+          searchPlaceholder: lang === 'de' ? 'Verein oder Trainer suchen...' : 'Search club or coach...',
+          emptyLabel: lang === 'de' ? 'Kein Verein gefunden' : 'No matching club',
+          pickerState: picker,
+          accentColor: 'var(--accent-emerald)',
+        })}
+      </div>
+    </section>
+
+    <section class="room-card panel" id="club-room-card" style="margin-top:16px;">
       <div class="room-card-head">
         <div>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
@@ -2934,14 +2991,8 @@ export function renderChemistry(state) {
   const availableTeammates = players.filter((p) => p.id !== candidate.id);
   const unselectedTeammates = availableTeammates.filter((p) => !chemistryUi.squadIds.includes(p.id));
 
-  // Match the club's own league table (e.g. 18 Bundesliga or 18 2. Bundesliga clubs)
-  const activeLeagueLow = (activeClub?.league || '').toLowerCase();
-  const clubLeagueFilter =
-    activeLeagueLow.includes('bundesliga') && activeLeagueLow.includes('2.')
-      ? 'bundesliga2'
-      : activeLeagueLow.includes('bundesliga')
-        ? 'bundesliga'
-        : 'all';
+  // Match the club's own league table dynamically (Bundesliga, 2. Bundesliga, Premier League, etc.)
+  const clubLeagueFilter = activeClub?.league ? normalizeLeagueKey(activeClub.league) : 'all';
   const leagueRankings = computeLeagueSynergyRankings(
     players,
     coaches,

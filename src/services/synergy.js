@@ -527,25 +527,57 @@ export function computeClubSynergy(club, lang = 'de') {
   };
 }
 
+export function normalizeLeagueKey(rawLeague) {
+  const low = String(rawLeague || '')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+  if (!low) return 'other';
+  if (low.includes('bundesliga') && low.includes('2')) return 'bundesliga2';
+  if (low.includes('bundesliga') && low.includes('3')) return '3-liga';
+  if (low.includes('bundesliga')) return 'bundesliga';
+  return low.replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'other';
+}
+
 /**
- * Ranks all clubs with >= 3 stored players (default: Bundesliga 18-club table, or all leagues).
+ * Dynamically extracts all leagues present in the workspace (>= 1 club with >= 3 stored players).
+ */
+export function extractLeaguesFromData(players, coaches) {
+  const clubs = extractClubsFromData(players, coaches).filter((c) => c.players.length >= 3);
+  const map = new Map();
+  for (const cl of clubs) {
+    const key = normalizeLeagueKey(cl.league);
+    const displayName =
+      key === 'bundesliga'
+        ? 'Bundesliga'
+        : key === 'bundesliga2'
+          ? '2. Bundesliga'
+          : cl.league || 'Other';
+    if (!map.has(key)) {
+      map.set(key, { id: key, name: displayName, clubCount: 0, playerCount: 0 });
+    }
+    const entry = map.get(key);
+    entry.clubCount += 1;
+    entry.playerCount += cl.players.length;
+  }
+  return [...map.values()].sort(
+    (a, b) => b.clubCount - a.clubCount || a.name.localeCompare(b.name)
+  );
+}
+
+/**
+ * Ranks all clubs with >= 3 stored players for any league key (or 'all').
  */
 export function computeLeagueSynergyRankings(players, coaches, lang = 'de', leagueFilter = 'bundesliga') {
   const clubs = extractClubsFromData(players, coaches).filter((c) => c.players.length >= 3);
+  const filterKey = leagueFilter === 'all' ? 'all' : normalizeLeagueKey(leagueFilter);
   const filtered =
-    leagueFilter === 'bundesliga'
-      ? clubs.filter((c) => {
-          const l = (c.league || '').toLowerCase();
-          return l.includes('bundesliga') && !l.includes('2.');
-        })
-      : leagueFilter === 'bundesliga2'
-        ? clubs.filter((c) => {
-            const l = (c.league || '').toLowerCase();
-            return l.includes('bundesliga') && l.includes('2.');
-          })
-        : clubs;
+    filterKey === 'all'
+      ? clubs
+      : clubs.filter((c) => normalizeLeagueKey(c.league) === filterKey);
 
-  const pool = filtered.length >= 1 ? filtered : leagueFilter === 'all' ? clubs : [];
+  const pool = filtered.length >= 1 ? filtered : filterKey === 'all' ? clubs : [];
   const evaluated = pool
     .map((cl) => computeClubSynergy(cl, lang))
     .filter(Boolean)

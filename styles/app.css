@@ -2692,6 +2692,35 @@ button {
   overflow: hidden;
 }
 
+.clubs-toolbar {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  overflow: visible;
+}
+
+.clubs-toolbar-col {
+  padding: 14px 18px;
+  border-right: 1px solid var(--border-subtle);
+  min-width: 0;
+}
+
+.clubs-toolbar-col:last-child {
+  border-right: none;
+}
+
+@media (max-width: 720px) {
+  .clubs-toolbar {
+    grid-template-columns: 1fr;
+  }
+  .clubs-toolbar-col {
+    border-right: none;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .clubs-toolbar-col:last-child {
+    border-bottom: none;
+  }
+}
+
 .room-card-head {
   display: flex;
   align-items: center;
