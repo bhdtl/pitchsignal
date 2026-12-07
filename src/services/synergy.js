@@ -18,7 +18,7 @@ function clamp(v, min = 0, max = 100) {
 }
 
 /**
- * Calibrated Letter Grade Scale (A+ through D) with real competitive spread across 18 Bundesliga clubs.
+ * Calibrated Letter Grade Scale (A+ through D) for Club & Transfer Synergy (empirical mean ~78).
  */
 export function scoreToGrade(score) {
   const s = Number(score);
@@ -32,6 +32,43 @@ export function scoreToGrade(score) {
   if (s >= 60) return 'C+';
   if (s >= 52) return 'C';
   if (s >= 44) return 'C-';
+  return 'D';
+}
+
+/**
+ * Aligned Letter Grade Scale for the strictly calibrated Leadership Index
+ * (maps 1:1 with Captain >=82 [A+/A], Core >=67 [A-/B+], Emerging >=51 [B/B-], Individual <51 [C+..D]).
+ */
+export function leadershipToGrade(score) {
+  const s = Number(score);
+  if (Number.isNaN(s)) return '—';
+  if (s >= 88) return 'A+';
+  if (s >= 82) return 'A';
+  if (s >= 75) return 'A-';
+  if (s >= 67) return 'B+';
+  if (s >= 59) return 'B';
+  if (s >= 51) return 'B-';
+  if (s >= 44) return 'C+';
+  if (s >= 36) return 'C';
+  if (s >= 28) return 'C-';
+  return 'D';
+}
+
+/**
+ * Aligned Letter Grade Scale for Pressure Resilience
+ * (maps 1:1 with Proven >=80 [A+/A], Steady >=64 [A-/B+], Variable >=50 [B-/C+], Volatile <50 [C..D]).
+ */
+export function resilienceToGrade(score) {
+  const s = Number(score);
+  if (Number.isNaN(s)) return '—';
+  if (s >= 88) return 'A+';
+  if (s >= 80) return 'A';
+  if (s >= 72) return 'A-';
+  if (s >= 64) return 'B+';
+  if (s >= 57) return 'B-';
+  if (s >= 50) return 'C+';
+  if (s >= 42) return 'C';
+  if (s >= 34) return 'C-';
   return 'D';
 }
 

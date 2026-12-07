@@ -26,6 +26,8 @@ import {
   computeLeagueSynergyRankings,
   computePairSynergy,
   gradeColor,
+  leadershipToGrade,
+  resilienceToGrade,
   scoreToGrade,
   simulateTransferImpact,
 } from '../services/synergy.js';
@@ -512,14 +514,14 @@ export function renderPlayerCard(player, lang) {
         <div class="kv-row">
           <span class="kv-key">${lang === 'de' ? 'FÜHRUNG' : 'LEADERSHIP'}</span>
           <span class="kv-val" style="display:flex;align-items:center;gap:8px;">
-            ${renderGradeBadge(scoreToGrade(lead.score), 'xs')}
+            ${renderGradeBadge(leadershipToGrade(lead.score), 'xs')}
             <span style="color:var(--text-muted);font-size:10px;">${esc(lead.label[lang])}</span>
           </span>
         </div>
         <div class="kv-row">
           <span class="kv-key">${lang === 'de' ? 'DRUCKRESISTENZ' : 'PRESSURE RESILIENCE'}</span>
           <span class="kv-val" style="display:flex;align-items:center;gap:8px;">
-            ${renderGradeBadge(scoreToGrade(lead.resilienceScore), 'xs')}
+            ${renderGradeBadge(resilienceToGrade(lead.resilienceScore), 'xs')}
             <span style="color:var(--text-muted);font-size:10px;">${esc((lead.resilienceLabel || { en: 'STEADY', de: 'STABIL' })[lang])}</span>
           </span>
         </div>
@@ -1023,13 +1025,13 @@ export function renderDossier(state) {
             <div>
               <div class="mono-label">${lang === 'de' ? 'FÜHRUNGS-PROFIL' : 'LEADERSHIP PROFILE'}</div>
               <div class="leadership-score-row" style="gap:10px;margin-top:6px;">
-                ${renderGradeBadge(scoreToGrade(lead.score), 'lg')}
+                ${renderGradeBadge(leadershipToGrade(lead.score), 'lg')}
                 <span class="pill" style="color:${leadCol};border-color:${leadCol};background:transparent;">${esc(lead.label[lang])}</span>
               </div>
               <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border-subtle);">
                 <div class="mono-label" style="font-size:9.5px;">${lang === 'de' ? 'DRUCKRESISTENZ' : 'PRESSURE RESILIENCE'}</div>
                 <div style="display:flex;align-items:center;gap:8px;margin-top:5px;flex-wrap:wrap;">
-                  ${renderGradeBadge(scoreToGrade(lead.resilienceScore), 'md')}
+                  ${renderGradeBadge(resilienceToGrade(lead.resilienceScore), 'md')}
                   <span class="pill" style="color:${resilienceColor(lead.resilienceTier)};border-color:${resilienceColor(lead.resilienceTier)};background:transparent;">
                     ${esc((lead.resilienceLabel || { en: 'STEADY', de: 'STABIL' })[lang])}
                   </span>
@@ -1705,8 +1707,8 @@ export function renderCompare(state) {
                   <span>${lang === 'de' ? 'Führungs-Profil' : 'Leadership'}</span>
                 </span>
               </td>
-              <td class="num">${renderGradeBadge(scoreToGrade(leadA.score), 'xs')}</td>
-              <td class="num">${renderGradeBadge(scoreToGrade(leadB.score), 'xs')}</td>
+              <td class="num">${renderGradeBadge(leadershipToGrade(leadA.score), 'xs')}</td>
+              <td class="num">${renderGradeBadge(leadershipToGrade(leadB.score), 'xs')}</td>
               <td class="num" style="color:var(--text-muted)">${leadA.score === leadB.score ? '—' : leadA.score > leadB.score ? `+${leadA.score - leadB.score}` : `${leadA.score - leadB.score}`}</td>
             </tr>
             <tr style="background:var(--bg-inset);">
@@ -1716,8 +1718,8 @@ export function renderCompare(state) {
                   <span>${lang === 'de' ? 'Druckresistenz' : 'Pressure Resilience'}</span>
                 </span>
               </td>
-              <td class="num">${renderGradeBadge(scoreToGrade(leadA.resilienceScore), 'xs')}</td>
-              <td class="num">${renderGradeBadge(scoreToGrade(leadB.resilienceScore), 'xs')}</td>
+              <td class="num">${renderGradeBadge(resilienceToGrade(leadA.resilienceScore), 'xs')}</td>
+              <td class="num">${renderGradeBadge(resilienceToGrade(leadB.resilienceScore), 'xs')}</td>
               <td class="num" style="color:var(--text-muted)">${leadA.resilienceScore === leadB.resilienceScore ? '—' : leadA.resilienceScore > leadB.resilienceScore ? `+${leadA.resilienceScore - leadB.resilienceScore}` : `${leadA.resilienceScore - leadB.resilienceScore}`}</td>
             </tr>
             ${
