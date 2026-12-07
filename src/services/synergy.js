@@ -565,8 +565,21 @@ export function extractLeaguesFromData(players, coaches) {
     entry.clubCount += 1;
     entry.playerCount += cl.players.length;
   }
+  const LEAGUE_PRIORITY = {
+    bundesliga: 1,
+    bundesliga2: 2,
+    '3-liga': 3,
+    'premier-league': 4,
+    laliga: 5,
+    'serie-a': 6,
+    'ligue-1': 7,
+  };
   return [...map.values()].sort(
-    (a, b) => b.clubCount - a.clubCount || a.name.localeCompare(b.name)
+    (a, b) =>
+      b.clubCount - a.clubCount ||
+      (LEAGUE_PRIORITY[a.id] || 99) - (LEAGUE_PRIORITY[b.id] || 99) ||
+      b.playerCount - a.playerCount ||
+      a.name.localeCompare(b.name)
   );
 }
 
