@@ -404,8 +404,8 @@ export function computeClubSynergy(club, lang = 'de') {
         : 'This core already speaks the same language.';
     gapDiagnosis =
       lang === 'de'
-        ? `Hohes Leistungsniveau (Gewissenhaftigkeit ${Math.round(meanC)}) ohne erkennbaren Reibungs-Pol im Kern.`
-        : `High daily standards (Conscientiousness ${Math.round(meanC)}) with zero structural friction in the core.`;
+        ? 'Hoher gemeinsamer Leistungsanspruch ohne erkennbaren Reibungs-Pol im Kern.'
+        : 'High shared daily standards with zero structural friction in the core.';
   } else if (wildcardCount >= 2 || overallScore < 64) {
     const wcNames = playerNodes
       .filter((n) => n.cluster === 'wildcard')
@@ -446,8 +446,8 @@ export function computeClubSynergy(club, lang = 'de') {
         : 'Solid room structure with upside at the top.';
     gapDiagnosis =
       lang === 'de'
-        ? `Solide Basis (Team-Verträglichkeit ${Math.round(meanA)}). Ein gezielter A-Level-Führungsspieler hebt den Kader spürbar.`
-        : `Solid floor (Agreeableness ${Math.round(meanA)}). One targeted A-grade leadership signing lifts the whole unit.`;
+        ? 'Solide mannschaftliche Basis. Ein gezielter A-Level-Führungsspieler hebt die Kabine spürbar.'
+        : 'Solid collective floor. One targeted A-grade leadership signing lifts the whole unit.';
   }
 
   const overallGrade = scoreToGrade(overallScore);
@@ -518,72 +518,121 @@ export function computeLeagueSynergyRankings(players, coaches, lang = 'de', leag
 }
 
 /**
- * Before -> After Transfer & Swap Impact Simulator (Zodiac-GM style on Big-Five science).
+ * Unified Club Media Environment Grade (Big-Five stability + media discipline).
+ */
+export function computeEnvironmentSynergy(player, mediaPressure = 'moderate') {
+  const b = computeBigFive(player);
+  const tr = player?.traits || {};
+  const med = clamp(tr.mediaDiscipline, 0, 100);
+  const vol = clamp(tr.volatility, 0, 100);
+  const lossComp = clamp(player?.contextEmotionality?.loss?.composure ?? tr.composure, 0, 100);
+
+  let s;
+  if (mediaPressure === 'extreme') {
+    s = med * 0.36 + b.emotionalStability * 0.34 + lossComp * 0.18 + (100 - vol) * 0.12;
+  } else if (mediaPressure === 'calm') {
+    s = b.conscientiousness * 0.36 + b.agreeableness * 0.34 + b.emotionalStability * 0.2 + med * 0.1;
+  } else {
+    s = med * 0.28 + b.emotionalStability * 0.32 + b.conscientiousness * 0.22 + b.agreeableness * 0.18;
+  }
+  const score = clamp(s, 28, 96);
+  const grade = scoreToGrade(score);
+  return { score, grade, color: gradeColor(grade) };
+}
+
+/**
+ * Unified Before -> After Transfer & Swap Impact Simulator (ONE single mathematical truth).
  */
 export function simulateTransferImpact(
   activeClub,
-  allClubsRankings,
+  leagueRankings,
   candidate,
   excludedIds = [],
   coachOverride = null,
-  lang = 'de'
+  lang = 'de',
+  mediaPressure = 'moderate',
+  customSquad = null
 ) {
-  if (!activeClub || !candidate || !activeClub.players?.length) return null;
+  if (!candidate) return null;
 
   const excluded = new Set(excludedIds || []);
-  const coach = coachOverride || activeClub.coach || null;
+  const coach = coachOverride || activeClub?.coach || null;
 
-  const beforeSyn = computeClubSynergy({ ...activeClub, coach }, lang);
-  if (!beforeSyn) return null;
+  const hasClub = Boolean(activeClub && activeClub.players?.length >= 2);
+  const beforeSyn = hasClub ? computeClubSynergy({ ...activeClub, coach }, lang) : null;
 
-  const afterRoster = activeClub.players.filter((p) => p.id !== candidate.id && !excluded.has(p.id));
-  const afterSquad = [...afterRoster, candidate];
-  const afterSyn = computeClubSynergy({ ...activeClub, coach, players: afterSquad }, lang);
+  const afterRoster = hasClub
+    ? activeClub.players.filter((p) => p.id !== candidate.id && !excluded.has(p.id))
+    : (customSquad || []).filter((p) => p.id !== candidate.id);
 
-  // League rank BEFORE vs AFTER
-  const leagueList = allClubsRankings || [];
+  const afterSyn =
+    hasClub && afterRoster.length > 0
+      ? computeClubSynergy({ ...activeClub, coach, players: [...afterRoster, candidate] }, lang)
+      : null;
+
+  // League rank BEFORE vs AFTER (matched strictly to the club's own league table, e.g. 18 Bundesliga clubs)
+  const leagueList = leagueRankings || [];
   const totalClubs = leagueList.length;
-  const beforeIdx = leagueList.findIndex((r) => r.clubId === activeClub.id);
+  const beforeIdx = activeClub ? leagueList.findIndex((r) => r.clubId === activeClub.id) : -1;
   const beforeRank = beforeIdx >= 0 ? beforeIdx + 1 : null;
 
   let afterRank = null;
-  if (totalClubs > 0 && beforeRank !== null) {
+  if (totalClubs > 0 && beforeRank !== null && afterSyn) {
     const others = leagueList.filter((r) => r.clubId !== activeClub.id);
     const higherCount = others.filter((r) => r.overallScore > afterSyn.overallScore).length;
     afterRank = higherCount + 1;
   }
 
-  const scoreDelta = afterSyn.overallScore - beforeSyn.overallScore;
+  const scoreDelta = beforeSyn && afterSyn ? afterSyn.overallScore - beforeSyn.overallScore : 0;
   const rankDelta = beforeRank !== null && afterRank !== null ? beforeRank - afterRank : 0;
 
-  // Concrete teammate connections grouped cleanly (A+ anchors vs B solid vs C/D wildcards)
+  // Concrete teammate connections grouped cleanly (A+/A/B+ vs B/B- vs C+/C/D)
   const pairs = afterRoster
     .map((tm) => computePairSynergy(candidate, tm, lang))
     .sort((a, b) => b.score - a.score);
 
   const strongLinks = pairs.filter((p) => p.score >= 76);
-  const solidLinks = pairs.filter((p) => p.score >= 64 && p.score < 76);
-  const frictionLinks = pairs.filter((p) => p.score < 64);
+  const solidLinks = pairs.filter((p) => p.score >= 66 && p.score < 76);
+  const frictionLinks = pairs.filter((p) => p.score < 66);
 
   const coachMatch = computeCoachPlayerSynergy(candidate, coach, lang);
+  const envMatch = computeEnvironmentSynergy(candidate, mediaPressure);
 
-  // Sharp, human 2-sentence Transfer Callout (like Zodiac GM's Suns/Pelicans verdict)
+  // Unified Squad Fit directly from the exact Big-Five pairwise grades shown to the user
+  let squadMatch = null;
+  if (pairs.length > 0) {
+    const avgPair = pairs.reduce((sum, p) => sum + p.score, 0) / pairs.length;
+    // Account for severe D-level wildcards cleanly
+    const severeCount = pairs.filter((p) => p.score < 48).length;
+    const squadScore = clamp(avgPair - severeCount * 2.5, 25, 98);
+    const squadGrade = scoreToGrade(squadScore);
+    squadMatch = { score: squadScore, grade: squadGrade, color: gradeColor(squadGrade) };
+  }
+
+  // Unified Overall Transfer Fit (100% consistent with Coach, Squad, and Environment grades)
+  const overallScore = squadMatch
+    ? clamp(coachMatch.score * 0.36 + squadMatch.score * 0.44 + envMatch.score * 0.2, 26, 98)
+    : clamp(coachMatch.score * 0.62 + envMatch.score * 0.38, 26, 98);
+  const overallGrade = scoreToGrade(overallScore);
+  const overallMatch = { score: overallScore, grade: overallGrade, color: gradeColor(overallGrade) };
+
+  // Sharp, human 2-sentence Transfer Callout (ZERO raw numeric ratings in prose!)
   const strongNames = strongLinks.slice(0, 4).map((p) => p.teammateName);
   const frictionNames = frictionLinks.slice(0, 2).map((p) => p.teammateName);
 
   let impactLabel;
   let impactTone;
   if (scoreDelta >= 4) {
-    impactLabel = lang === 'de' ? 'KLARES SYNERGIE-UPGRADE' : 'CLEAR SYNERGY UPGRADE';
+    impactLabel = lang === 'de' ? 'KLARES UPGRADE' : 'CLEAR UPGRADE';
     impactTone = 'var(--accent-emerald)';
   } else if (scoreDelta >= 1) {
     impactLabel = lang === 'de' ? 'LEICHTES UPGRADE' : 'SLIGHT UPGRADE';
     impactTone = 'var(--accent-emerald)';
   } else if (scoreDelta >= -2) {
-    impactLabel = lang === 'de' ? 'STABIL / NEUTRAL' : 'NEUTRAL / STEADY';
+    impactLabel = lang === 'de' ? 'STABIL' : 'STEADY';
     impactTone = 'var(--accent-sky)';
   } else if (scoreDelta >= -6) {
-    impactLabel = lang === 'de' ? 'LEICHTE REIBUNG' : 'MILD SYNERGY DIP';
+    impactLabel = lang === 'de' ? 'LEICHTE REIBUNG' : 'MILD DIP';
     impactTone = 'var(--accent-amber)';
   } else {
     impactLabel = lang === 'de' ? 'SYNERGIE-WARNUNG' : 'SYNERGY WARNING';
@@ -598,15 +647,15 @@ export function simulateTransferImpact(
         `${candidate.name} verbindet stark mit ${strongNames.join(', ')}${coach && coachMatch.score >= 76 ? ` und Trainer ${coach.name} (${coachMatch.grade})` : ''}.`
       );
     } else if (coach) {
-      parts.push(`Trainer-Passung mit ${coach.name} liegt bei ${coachMatch.grade} (${coachMatch.score}/100).`);
+      parts.push(`Trainer-Passung mit ${coach.name} liegt bei ${coachMatch.grade}.`);
     }
     if (frictionNames.length) {
       parts.push(
-        `Wildcard / Spannungsfeld entsteht vor allem mit ${frictionNames.join(' und ')}${coach && coachMatch.score < 66 ? ` sowie mit Trainer ${coach.name} (${coachMatch.grade})` : ''}.`
+        `Wildcard und Spannungsfeld entstehen vor allem mit ${frictionNames.join(' und ')}${coach && coachMatch.score < 66 ? ` sowie mit Trainer ${coach.name} (${coachMatch.grade})` : ''}.`
       );
     } else if (coach && coachMatch.score < 66) {
       parts.push(`Einziger klarer Reibungspunkt ist die ${coachMatch.grade}-Passung mit Trainer ${coach.name}.`);
-    } else {
+    } else if (activeClub) {
       parts.push(`Kein struktureller Reibungs-Pol im gespeicherten ${activeClub.name}-Kern.`);
     }
     verdictLine = parts.join(' ');
@@ -617,7 +666,7 @@ export function simulateTransferImpact(
         `${candidate.name} connects strongly with ${strongNames.join(', ')}${coach && coachMatch.score >= 76 ? ` and Coach ${coach.name} (${coachMatch.grade})` : ''}.`
       );
     } else if (coach) {
-      parts.push(`Coach alignment with ${coach.name} grades at ${coachMatch.grade} (${coachMatch.score}/100).`);
+      parts.push(`Coach alignment with ${coach.name} grades at ${coachMatch.grade}.`);
     }
     if (frictionNames.length) {
       parts.push(
@@ -625,7 +674,7 @@ export function simulateTransferImpact(
       );
     } else if (coach && coachMatch.score < 66) {
       parts.push(`Main watchpoint is the ${coachMatch.grade} alignment with Coach ${coach.name}.`);
-    } else {
+    } else if (activeClub) {
       parts.push(`Zero structural friction poles inside the stored ${activeClub.name} core.`);
     }
     verdictLine = parts.join(' ');
@@ -639,7 +688,10 @@ export function simulateTransferImpact(
     totalClubs,
     scoreDelta,
     rankDelta,
+    overallMatch,
     coachMatch,
+    squadMatch,
+    envMatch,
     pairs,
     strongLinks,
     solidLinks,

@@ -1307,7 +1307,7 @@ STRICT INTEGRITY & SUBSTANCE RULES:
 8. FULL BILINGUAL OUTPUT (INCLUDING QUOTES IN BOTH EN & DE):
    - Provide all narrative fields in BOTH English ("en") and German ("de").
    - For every quote: keep `quoteOriginal` in its original language, provide `quoteTranslated` in natural English (or `null` if original is already English), AND provide `quoteTranslatedDe` in natural German (or `null` if original is already German).
-9. HUMAN SCOUTING VOICE: Write like an experienced football sporting director in short, direct, natural sentences. NEVER use semicolons (;) or em-dashes (—) anywhere. Always end clauses cleanly with periods (.).
+9. HUMAN SCOUTING VOICE (ZERO RAW NUMBERS IN PROSE): Write like an experienced football sporting director in short, direct, natural sentences. NEVER write raw numeric trait scores inside narrative prose (e.g. NEVER write "Volatilität von 68", "Gelassenheitswert von 80", or "92/100" inside `executiveSummary`, `greenFlags`, or `redFlags`). NEVER use semicolons (;) or em-dashes (—) anywhere. Always end clauses cleanly with periods (.).
 10. VALID JSON ONLY: Return strictly one valid JSON object matching the schema below.
 
 REQUIRED JSON SCHEMA:
