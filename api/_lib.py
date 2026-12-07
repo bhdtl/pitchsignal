@@ -1826,20 +1826,30 @@ class SupabaseStore:
             "evidence": evidence,
         }
 
+    def _fetch_all_rows(self, table_query: str, page_size: int = 1000) -> tuple[int, list[dict]]:
+        """Paginate Supabase PostgREST queries cleanly past the default 1000-row cap."""
+        all_rows: list[dict] = []
+        offset = 0
+        for _ in range(25):
+            sep = "&" if "?" in table_query else "?"
+            url = f"{self.url}/rest/v1/{table_query}{sep}limit={page_size}&offset={offset}"
+            st, batch = http_json_request(url, headers=self._headers())
+            if st != 200 or not isinstance(batch, list):
+                return (200, all_rows) if all_rows else (st, [])
+            all_rows.extend(batch)
+            if len(batch) < page_size:
+                break
+            offset += page_size
+        return 200, all_rows
+
     def list_players(self) -> tuple[list[dict], str | None]:
         if not self.configured:
             return [], "Supabase not configured"
-        st, rows = http_json_request(
-            f"{self.url}/rest/v1/players?select=*&order=updated_at.desc",
-            headers=self._headers(),
-        )
+        st, rows = self._fetch_all_rows("players?select=*&order=updated_at.desc")
         if st != 200 or not isinstance(rows, list):
             return [], f"Supabase players query failed ({st})"
 
-        st2, src_rows = http_json_request(
-            f"{self.url}/rest/v1/sources?select=*&order=published_date.desc",
-            headers=self._headers(),
-        )
+        st2, src_rows = self._fetch_all_rows("sources?select=*&order=published_date.desc")
         by_player: dict[str, list[dict]] = {}
         if st2 == 200 and isinstance(src_rows, list):
             for s in src_rows:
