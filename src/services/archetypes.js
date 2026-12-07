@@ -139,8 +139,8 @@ export const COACH_ARCHETYPES = {
       en: 'Blunt, high-pressure leader who calls out mistakes publicly and demands mental toughness.',
       de: 'Sehr direkter, fordernder Führungsstil mit hoher Leistungsstrenge und offener Fehleransprache.',
     },
-    idealPlayers: ['CMD', 'ANC'],
-    frictionPlayers: ['VLT', 'MAV', 'GRD'],
+    idealPlayers: ['CMD', 'ANC', 'GRD'],
+    frictionPlayers: ['VLT', 'MAV'],
   },
   MOT: {
     code: 'MOT',
@@ -340,7 +340,7 @@ const TYPE_PAIR_MATRIX = {
   PRO: { SYS: 'ideal', DEV: 'ideal', TAC: 'ideal', GEN: 'strong', MOT: 'strong', PRG: 'ideal' },
   SPK: { SYS: 'conditional', DEV: 'strong', TAC: 'conditional', GEN: 'conditional', MOT: 'ideal', PRG: 'strong' },
   MAV: { SYS: 'conditional', DEV: 'ideal', TAC: 'friction', GEN: 'friction', MOT: 'strong', PRG: 'ideal' },
-  GRD: { SYS: 'friction', DEV: 'strong', TAC: 'conditional', GEN: 'friction', MOT: 'ideal', PRG: 'strong' },
+  GRD: { SYS: 'conditional', DEV: 'strong', TAC: 'conditional', GEN: 'strong', MOT: 'ideal', PRG: 'strong' },
   VLT: { SYS: 'friction', DEV: 'conditional', TAC: 'friction', GEN: 'friction', MOT: 'friction', PRG: 'conditional' },
 };
 

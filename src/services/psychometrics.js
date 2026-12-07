@@ -301,6 +301,62 @@ export function classifyRiskNuance(player) {
   };
 }
 
+export function computeCoachBigFive(coach, psychInput = null) {
+  const psych = psychInput || analyzePsycholinguistics(coach);
+  const d = coach?.dimensions || {};
+  const prot = Number(d.playerProtection ?? 70);
+  const dir = Number(d.directness ?? 70);
+  const str = Number(d.tacticalStructure ?? 74);
+  const inten = Number(d.emotionalIntensity ?? 58);
+  const comp = Number(d.crisisComposure ?? 70);
+  const dev = Number(d.developmentFocus ?? 72);
+
+  return {
+    conscientiousness: clamp(str * 0.5 + dir * 0.3 + comp * 0.2, 20, 96),
+    emotionalStability: clamp(comp * 0.52 + (100 - inten) * 0.32 + prot * 0.16, 18, 96),
+    agreeableness: clamp(prot * 0.56 + dev * 0.34 + (100 - inten * 0.45) * 0.1, 20, 96),
+    extraversion: clamp(norm(dir, 54, 96) * 0.55 + norm(inten, 40, 95) * 0.45, 20, 96),
+    openness: clamp(dev * 0.55 + psych.scriptBreakScore * 0.25 + comp * 0.2, 22, 96),
+  };
+}
+
+export function computeCoachGrades(coach) {
+  const d = coach?.dimensions || {};
+  const prot = Number(d.playerProtection ?? 70);
+  const dir = Number(d.directness ?? 70);
+  const str = Number(d.tacticalStructure ?? 74);
+  const inten = Number(d.emotionalIntensity ?? 58);
+  const comp = Number(d.crisisComposure ?? 70);
+  const dev = Number(d.developmentFocus ?? 72);
+
+  let stab = prot * 0.36 + comp * 0.32 + dev * 0.2 + (100 - inten) * 0.12;
+  if (inten >= 82 && prot < 60) stab -= 12;
+  const stabilityScore = clamp(stab, 24, 96);
+  const stabilityLabel =
+    stabilityScore >= 81
+      ? { en: 'ROOM STABILIZER', de: 'STABILISIEREND' }
+      : stabilityScore >= 68
+        ? { en: 'BALANCED', de: 'AUSGEWOGEN' }
+        : stabilityScore >= 54
+          ? { en: 'DEMANDING', de: 'FORDERND' }
+          : { en: 'HIGH FRICTION', de: 'HOHE REIBUNG' };
+
+  const clarityScore = clamp(dir * 0.44 + str * 0.38 + dev * 0.18, 28, 96);
+  const clarityLabel =
+    clarityScore >= 81
+      ? { en: 'CLEAR STANDARDS', de: 'KLARE KANTE' }
+      : clarityScore >= 68
+        ? { en: 'STRUCTURED', de: 'STRUKTURIERT' }
+        : { en: 'FLEXIBLE', de: 'FLEXIBEL' };
+
+  return {
+    stabilityScore,
+    stabilityLabel,
+    clarityScore,
+    clarityLabel,
+  };
+}
+
 export const BIG_FIVE_META = [
   {
     key: 'conscientiousness',

@@ -295,8 +295,8 @@ STRICT INTEGRITY RULES:
 6. COMMONLY KNOWN FULL NAME & LIVE CURRENT-SEASON CLUB/LEAGUE (CRITICAL):
    - Always output `"fullName"` as the head coach's commonly known professional full name (2-3 words, e.g. `"Frank Lampard"`, `"Adi Hütter"`, `"Jürgen Klopp"`).
    - Check `TODAY_DATE`, `CURRENT_SEASON`, and `LIVE_BIO_VERIFICATION_SOURCES` to verify whether the coach is STILL employed at a club RIGHT NOW on `TODAY_DATE`. If the coach was sacked, resigned, or left their previous club and has no new club yet, you MUST output `"club": "Free Agent"` and `"league": "Unattached"` — NEVER list a former club they already left! If they are active at a club, verify BOTH the actual current club AND its actual `CURRENT_SEASON` league (accounting for promotions/relegations).
-7. HUMAN SCOUTING VOICE: Write short, direct, natural sentences like an experienced football executive. NEVER use semicolons (;) or em-dashes (—) anywhere in summaries, profiles, friction triggers, incidents, or notes. Always use periods (.).
-8. FULL BILINGUAL OUTPUT (INCLUDING QUOTES IN BOTH EN & DE): Provide all narrative fields in BOTH English ("en") and German ("de"). Keep `quoteOriginal` in its original language, provide `quoteTranslated` in natural English (or `null` if already English), AND provide `quoteTranslatedDe` in natural German (or `null` if already German).
+7. HUMAN SCOUTING VOICE (ZERO RAW NUMBERS IN PROSE & ZERO TACTICAL JARGON): Write short, direct, natural sentences strictly about leadership, man-management, communication, accountability, and dressing-room psychology (NEVER write tactical phrases like "Rückwärtsbewegung", "pressing shape", or "build-up"). NEVER write raw numeric trait scores (like "94/100" or "Spielerschutz von 48") inside prose. NEVER use semicolons (;) or em-dashes (—) anywhere. Always use periods (.).
+8. FULL BILINGUAL OUTPUT & SCRIPT-BREAK QUOTES: Provide all narrative fields in BOTH English ("en") and German ("de"). Keep `quoteOriginal` in its original language (cleaned of obvious YouTube auto-caption gibberish/stutters), provide `quoteTranslated` in natural English (or `null` if already English), AND ALWAYS provide `quoteTranslatedDe` in natural German whenever `quoteOriginal` is NOT German (so German users never read untranslated English quotes). Prefer distinct sources (max 2 quotes per YouTube video or article, never repeat the same clip 3-4 times) and prioritize unscripted defeat/pressure moments over routine win clichés.
 9. VALID JSON ONLY: Return strictly one valid JSON object matching this exact schema:
 
 {
@@ -454,7 +454,9 @@ def synthesize_coach_dossier(
         url = (ev.get("url") or "").strip()
         if url not in valid_by_url:
             continue
-        if per_source_count.get(url, 0) >= 2:
+        yt_id = extract_youtube_id(url)
+        source_key = f"yt:{yt_id}" if yt_id else re.sub(r"[?&]t=\d+s?", "", url)
+        if per_source_count.get(source_key, 0) >= 2:
             continue
         matched = valid_by_url[url]
         ctx = ev.get("context", "pressure")
@@ -476,7 +478,7 @@ def synthesize_coach_dossier(
             continue
         quote_en = _clean_transcript_quote(ev.get("quoteTranslated")) or None
         quote_de = _clean_transcript_quote(ev.get("quoteTranslatedDe")) or None
-        per_source_count[url] = per_source_count.get(url, 0) + 1
+        per_source_count[source_key] = per_source_count.get(source_key, 0) + 1
         sn = ev.get("signalNote") or {}
         evidence.append({
             "id": make_source_id(coach_id, f"{url}::{ts}"),

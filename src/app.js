@@ -131,6 +131,7 @@ const state = {
     sourceFilter: 'all',
     contextFilter: 'all',
     dimFilter: '',
+    profileTab: 'ocean', // ocean | radar
     showAllQuotes: false,
     showRegistry: false,
     syncing: false,
@@ -930,6 +931,12 @@ document.addEventListener('click', (e) => {
 
   if (action === 'dossier-profile-tab') {
     state.dossierUi.profileTab = actionEl.dataset.tab === 'radar' ? 'radar' : 'ocean';
+    render();
+    return;
+  }
+
+  if (action === 'coach-profile-tab') {
+    state.coachUi.profileTab = actionEl.dataset.tab === 'radar' ? 'radar' : 'ocean';
     render();
     return;
   }

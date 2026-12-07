@@ -19,6 +19,8 @@ import {
   analyzePsycholinguistics,
   classifyRiskNuance,
   computeBigFive,
+  computeCoachBigFive,
+  computeCoachGrades,
 } from '../services/psychometrics.js';
 import {
   computeLeagueSynergyRankings,
@@ -1831,6 +1833,7 @@ function renderCoachCard(coach, lang) {
   const sb = coach.sourcesBreakdown || { youtube: 0, press: 0, pk: 0 };
   const srcCount = (sb.youtube || 0) + (sb.press || 0) + (sb.pk || 0);
   const { primary: cArch, secondary: cSecArch } = classifyCoachArchetype(coach);
+  const cg = computeCoachGrades(coach);
 
   return `
     <article class="player-card">
@@ -1870,12 +1873,18 @@ function renderCoachCard(coach, lang) {
 
       <div class="kv-rows">
         <div class="kv-row">
-          <span class="kv-key">${lang === 'de' ? 'SPIELERSCHUTZ' : 'PLAYER PROTECTION'}</span>
-          <span class="kv-val"><strong style="color:var(--accent-emerald)">${dims.playerProtection ?? 0}/100</strong></span>
+          <span class="kv-key">${lang === 'de' ? 'KABINEN-STABILITÄT' : 'ROOM STABILITY'}</span>
+          <span class="kv-val" style="display:flex;align-items:center;gap:8px;">
+            ${renderGradeBadge(scoreToGrade(cg.stabilityScore), 'xs')}
+            <span style="color:var(--text-muted);font-size:10px;">${esc(cg.stabilityLabel[lang])}</span>
+          </span>
         </div>
         <div class="kv-row">
-          <span class="kv-key">${lang === 'de' ? 'KRISEN-GELASSENHEIT' : 'CRISIS COMPOSURE'}</span>
-          <span class="kv-val"><strong style="color:var(--accent-sky)">${dims.crisisComposure ?? 0}/100</strong></span>
+          <span class="kv-key">${lang === 'de' ? 'FÜHRUNGS-KLARHEIT' : 'LEADERSHIP CLARITY'}</span>
+          <span class="kv-val" style="display:flex;align-items:center;gap:8px;">
+            ${renderGradeBadge(scoreToGrade(cg.clarityScore), 'xs')}
+            <span style="color:var(--text-muted);font-size:10px;">${esc(cg.clarityLabel[lang])}</span>
+          </span>
         </div>
         <div class="kv-row">
           <span class="kv-key">${lang === 'de' ? 'QUELLENBASIS' : 'SOURCES'}</span>
@@ -1991,12 +2000,30 @@ export function renderCoachDossier(state) {
   const registry = coach.sourceRegistry || [];
   const dims = coach.dimensions || {};
   const { primary: cArch, secondary: cSecArch } = classifyCoachArchetype(coach);
+  const coachPsych = analyzePsycholinguistics(coach);
+  const coachB5 = computeCoachBigFive(coach, coachPsych);
+  const coachGrades = computeCoachGrades(coach);
 
-  const filteredEvidence = (coach.evidence || []).filter((ev) => {
+  // Deduplicate overlapping clips from the same YouTube video/article (max 2 cleanest quotes per base URL)
+  const rawFiltered = (coach.evidence || []).filter((ev) => {
     if (coachUi.timeframe === '12m' && !ev.within12m) return false;
     if (coachUi.sourceFilter !== 'all' && ev.sourceType !== coachUi.sourceFilter) return false;
     if (coachUi.contextFilter !== 'all' && ev.context !== coachUi.contextFilter) return false;
     if (coachUi.dimFilter && !(ev.dimensions || []).includes(coachUi.dimFilter)) return false;
+    return true;
+  });
+  // Prefer quotes with translation in active language & complete sentences when deduplicating per source
+  const perBaseCount = new Map();
+  const dedupRanked = [...rawFiltered].sort((a, b) => {
+    const aHasTr = lang === 'de' ? (a.quoteTranslatedDe ? 1 : 0) : a.quoteTranslated ? 1 : 0;
+    const bHasTr = lang === 'de' ? (b.quoteTranslatedDe ? 1 : 0) : b.quoteTranslated ? 1 : 0;
+    return bHasTr - aHasTr || String(b.date || '').localeCompare(String(a.date || ''));
+  });
+  const filteredEvidence = dedupRanked.filter((ev) => {
+    const base = String(ev.url || '').replace(/[?&]t=\d+s?/gi, '').trim() || ev.title || ev.id;
+    const cnt = perBaseCount.get(base) || 0;
+    if (cnt >= 2) return false;
+    perBaseCount.set(base, cnt + 1);
     return true;
   });
   const visibleEvidence = coachUi.showAllQuotes ? filteredEvidence : filteredEvidence.slice(0, 6);
@@ -2090,7 +2117,30 @@ export function renderCoachDossier(state) {
         <div class="mono-label">${esc(t(lang, 'dossier.execSummary'))}</div>
         <p class="verdict-text">${esc(cleanProse(coach.executiveSummary[lang]))}</p>
 
-        <div style="margin-top:18px;padding-top:14px;border-top:1px solid var(--border-subtle);">
+        <div class="leadership-panel" style="margin-top:16px;">
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;">
+            <div>
+              <div class="mono-label" style="font-size:9.5px;">${lang === 'de' ? 'KABINEN-STABILITÄT' : 'ROOM STABILITY'}</div>
+              <div style="display:flex;align-items:center;gap:8px;margin-top:6px;flex-wrap:wrap;">
+                ${renderGradeBadge(scoreToGrade(coachGrades.stabilityScore), 'lg')}
+                <span class="pill" style="color:${gradeColor(scoreToGrade(coachGrades.stabilityScore))};border-color:${gradeColor(scoreToGrade(coachGrades.stabilityScore))};background:transparent;">
+                  ${esc(coachGrades.stabilityLabel[lang])}
+                </span>
+              </div>
+            </div>
+            <div>
+              <div class="mono-label" style="font-size:9.5px;">${lang === 'de' ? 'FÜHRUNGS-KLARHEIT' : 'LEADERSHIP CLARITY'}</div>
+              <div style="display:flex;align-items:center;gap:8px;margin-top:6px;flex-wrap:wrap;">
+                ${renderGradeBadge(scoreToGrade(coachGrades.clarityScore), 'lg')}
+                <span class="pill" style="color:${gradeColor(scoreToGrade(coachGrades.clarityScore))};border-color:${gradeColor(scoreToGrade(coachGrades.clarityScore))};background:transparent;">
+                  ${esc(coachGrades.clarityLabel[lang])}
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border-subtle);">
           <div class="mono-label">${esc(t(lang, 'coaches.markersTitle'))}</div>
           <div class="marker-chips" style="margin-top:8px;">
             ${(coach.communicationMarkers?.[lang] || []).map((m) => `<span class="marker-chip">${esc(m)}</span>`).join('')}
@@ -2169,7 +2219,7 @@ export function renderCoachDossier(state) {
                     <span class="trait-square" style="background:${d.color}"></span>
                     <span>${esc(t(lang, `coachDims.${d.key}`))}</span>
                   </span>
-                  <span class="trait-bar-score" style="color:${d.color}">${val}/100</span>
+                  <span class="trait-bar-score" style="color:${d.color}">${val}</span>
                 </div>
                 <div class="bar-track">
                   <div class="bar-fill" style="width:${val}%;background:${d.color}"></div>
@@ -2181,10 +2231,55 @@ export function renderCoachDossier(state) {
       </div>
 
       <div class="panel panel-pad">
-        <div class="mono-label">${esc(t(lang, 'coaches.radarTitle'))}</div>
-        <div class="radar-wrap">
-          ${renderCoachRadarSvg(coach, lang)}
+        <div class="section-header" style="margin-bottom:8px;">
+          <div>
+            <h2 class="section-title">
+              ${
+                (coachUi.profileTab || 'ocean') === 'ocean'
+                  ? (lang === 'de' ? 'Big-Five Führungsprofil (OCEAN)' : 'Big-Five Leadership Profile (OCEAN)')
+                  : esc(t(lang, 'coaches.radarTitle'))
+              }
+            </h2>
+            <p class="section-sub">
+              ${
+                (coachUi.profileTab || 'ocean') === 'ocean'
+                  ? (lang === 'de' ? 'Kontinuierliche Führungsdimensionen für Kader- & Transfer-Chemie' : 'Continuous leadership traits driving Club & Transfer Chemistry')
+                  : (lang === 'de' ? 'Visuelle Übersicht aller 6 Coaching-Dimensionen' : 'Visual overview across all 6 coaching dimensions')
+              }
+            </p>
+          </div>
+          <div class="syn-tab-switch">
+            <button class="syn-tab-btn ${(coachUi.profileTab || 'ocean') === 'ocean' ? 'active' : ''}" style="padding:4px 9px;font-size:11px;" data-action="coach-profile-tab" data-tab="ocean">
+              OCEAN
+            </button>
+            <button class="syn-tab-btn ${coachUi.profileTab === 'radar' ? 'active' : ''}" style="padding:4px 9px;font-size:11px;" data-action="coach-profile-tab" data-tab="radar">
+              Radar
+            </button>
+          </div>
         </div>
+        ${
+          (coachUi.profileTab || 'ocean') === 'ocean'
+            ? `
+          <div class="bigfive-compact-list">
+            ${BIG_FIVE_META.map((dim) => {
+              const val = coachB5[dim.key];
+              return `
+                <div class="bigfive-compact-row">
+                  <div class="bigfive-compact-head">
+                    <span class="bigfive-compact-left">
+                      <span class="bigfive-code" style="color:${dim.color};border-color:${dim.color}44;">${dim.short}</span>
+                      <span>${esc(dim.name[lang])}</span>
+                    </span>
+                    <span class="mono-label" style="color:${dim.color};font-size:12px;">${val}</span>
+                  </div>
+                  <div class="bar-track"><div class="bar-fill" style="width:${val}%;background:${dim.color}"></div></div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `
+            : `<div class="radar-wrap">${renderCoachRadarSvg(coach, lang)}</div>`
+        }
       </div>
     </section>
 
@@ -2192,6 +2287,10 @@ export function renderCoachDossier(state) {
       <h2 class="section-title">${esc(t(lang, 'coaches.contextTitle'))}</h2>
       <p class="section-sub">${esc(t(lang, 'coaches.contextSub'))}</p>
       ${renderContextBars(coach.contextBehavior || { win: { composure: 80, intensity: 50 }, loss: { composure: 65, intensity: 65 }, pressure: { composure: 70, intensity: 60 } }, lang)}
+      <div class="liwc-inline-bar">
+        <span>SCRIPT-BREAK: ${coachPsych.scriptBreakScore} · LIWC: ${coachPsych.negationRate}% NEG · ${coachPsych.absoluteRate}% ABS</span>
+        <span style="color:var(--text-muted);">${lang === 'de' ? `Floskeln: ${coachPsych.clicheRate}% · Niederlagen-Belege: ${coachPsych.lossQuotes}` : `Clichés: ${coachPsych.clicheRate}% · Defeat quotes: ${coachPsych.lossQuotes}`}</span>
+      </div>
     </section>
 
     <section class="panel panel-pad incident-section">
