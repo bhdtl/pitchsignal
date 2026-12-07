@@ -120,6 +120,7 @@ const state = {
     sourceFilter: 'all',
     contextFilter: 'all',
     traitFilter: '',
+    profileTab: 'ocean', // ocean | radar
     showAllQuotes: false,
     showRegistry: false,
     syncing: false,
@@ -923,6 +924,12 @@ document.addEventListener('click', (e) => {
 
   if (action === 'chem-toggle-pair-details') {
     state.chemistryUi.showPairDetails = !state.chemistryUi.showPairDetails;
+    render();
+    return;
+  }
+
+  if (action === 'dossier-profile-tab') {
+    state.dossierUi.profileTab = actionEl.dataset.tab === 'radar' ? 'radar' : 'ocean';
     render();
     return;
   }

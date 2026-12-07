@@ -508,16 +508,16 @@ export function renderPlayerCard(player, lang) {
 
       <div class="kv-rows">
         <div class="kv-row">
-          <span class="kv-key">${lang === 'de' ? 'FÜHRUNGS-RATING' : 'LEADERSHIP'}</span>
+          <span class="kv-key">${lang === 'de' ? 'FÜHRUNG' : 'LEADERSHIP'}</span>
           <span class="kv-val" style="display:flex;align-items:center;gap:8px;">
-            <strong style="color:${leadCol}">${lead.score}/100</strong>
+            ${renderGradeBadge(scoreToGrade(lead.score), 'xs')}
             <span style="color:var(--text-muted);font-size:10px;">${esc(lead.label[lang])}</span>
           </span>
         </div>
         <div class="kv-row">
           <span class="kv-key">${lang === 'de' ? 'DRUCKRESISTENZ' : 'PRESSURE RESILIENCE'}</span>
           <span class="kv-val" style="display:flex;align-items:center;gap:8px;">
-            <strong style="color:${resilienceColor(lead.resilienceTier)}">${lead.resilienceScore}/100</strong>
+            ${renderGradeBadge(scoreToGrade(lead.resilienceScore), 'xs')}
             <span style="color:var(--text-muted);font-size:10px;">${esc((lead.resilienceLabel || { en: 'STEADY', de: 'STABIL' })[lang])}</span>
           </span>
         </div>
@@ -1019,16 +1019,15 @@ export function renderDossier(state) {
         <div class="leadership-panel">
           <div class="leadership-head">
             <div>
-              <div class="mono-label">${lang === 'de' ? 'FÜHRUNGS-RATING · LEADERSHIP INDEX' : 'LEADERSHIP INDEX'}</div>
-              <div class="leadership-score-row">
-                <span class="leadership-score" style="color:${leadCol}">${lead.score}</span>
-                <span class="leadership-max">/100</span>
+              <div class="mono-label">${lang === 'de' ? 'FÜHRUNGS-PROFIL' : 'LEADERSHIP PROFILE'}</div>
+              <div class="leadership-score-row" style="gap:10px;margin-top:6px;">
+                ${renderGradeBadge(scoreToGrade(lead.score), 'lg')}
                 <span class="pill" style="color:${leadCol};border-color:${leadCol};background:transparent;">${esc(lead.label[lang])}</span>
               </div>
               <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border-subtle);">
                 <div class="mono-label" style="font-size:9.5px;">${lang === 'de' ? 'DRUCKRESISTENZ' : 'PRESSURE RESILIENCE'}</div>
-                <div style="display:flex;align-items:center;gap:8px;margin-top:4px;flex-wrap:wrap;">
-                  <strong style="font-family:var(--font-mono);font-size:15px;color:${resilienceColor(lead.resilienceTier)}">${lead.resilienceScore}/100</strong>
+                <div style="display:flex;align-items:center;gap:8px;margin-top:5px;flex-wrap:wrap;">
+                  ${renderGradeBadge(scoreToGrade(lead.resilienceScore), 'md')}
                   <span class="pill" style="color:${resilienceColor(lead.resilienceTier)};border-color:${resilienceColor(lead.resilienceTier)};background:transparent;">
                     ${esc((lead.resilienceLabel || { en: 'STEADY', de: 'STABIL' })[lang])}
                   </span>
@@ -1127,7 +1126,7 @@ export function renderDossier(state) {
                     <span class="trait-square" style="background:${tr.color}"></span>
                     <span>${esc(t(lang, `traits.${tr.key}`))}</span>
                   </span>
-                  <span class="trait-bar-score" style="color:${tr.color}">${val}/100</span>
+                  <span class="trait-bar-score" style="color:${tr.color}">${val}</span>
                 </div>
                 <div class="bar-track">
                   <div class="bar-fill" style="width:${val}%;background:${tr.color}"></div>
@@ -1139,45 +1138,56 @@ export function renderDossier(state) {
       </div>
 
       <div class="panel panel-pad">
-        <div class="mono-label">${esc(t(lang, 'dossier.radarTitle'))}</div>
-        <div class="radar-wrap">
-          ${renderRadarSvg(player, lang)}
+        <div class="section-header" style="margin-bottom:8px;">
+          <div>
+            <h2 class="section-title">
+              ${
+                (dossierUi.profileTab || 'ocean') === 'ocean'
+                  ? (lang === 'de' ? 'Big-Five Profil (OCEAN)' : 'Big-Five Profile (OCEAN)')
+                  : esc(t(lang, 'dossier.radarTitle'))
+              }
+            </h2>
+            <p class="section-sub">
+              ${
+                (dossierUi.profileTab || 'ocean') === 'ocean'
+                  ? (lang === 'de' ? 'Wissenschaftliche Persönlichkeitsdimensionen (Basis für Liga- & Transfer-Synergie)' : 'Continuous personality traits driving Club & Transfer Synergy')
+                  : (lang === 'de' ? 'Visuelle Übersicht aller 6 Charakter-Dimensionen' : 'Visual overview across all 6 behavioral dimensions')
+              }
+            </p>
+          </div>
+          <div class="syn-tab-switch">
+            <button class="syn-tab-btn ${(dossierUi.profileTab || 'ocean') === 'ocean' ? 'active' : ''}" style="padding:4px 9px;font-size:11px;" data-action="dossier-profile-tab" data-tab="ocean">
+              OCEAN
+            </button>
+            <button class="syn-tab-btn ${dossierUi.profileTab === 'radar' ? 'active' : ''}" style="padding:4px 9px;font-size:11px;" data-action="dossier-profile-tab" data-tab="radar">
+              Radar
+            </button>
+          </div>
         </div>
-      </div>
-    </section>
-
-    <section class="panel panel-pad" style="margin-bottom:16px;">
-      <div class="section-header" style="margin-bottom:12px;">
-        <div>
-          <h2 class="section-title">${lang === 'de' ? 'Big-Five Persönlichkeitsprofil (OCEAN)' : 'Big-Five Personality Profile (OCEAN)'}</h2>
-          <p class="section-sub">
-            ${
-              lang === 'de'
-                ? 'Kontinuierliche Dimensionen statt starrer Typen-Schubladen · abgeleitet aus Sprache und Krisenverhalten'
-                : 'Continuous scientific traits instead of rigid personality boxes · derived from language and crisis behavior'
-            }
-          </p>
-        </div>
-        <span class="pill" title="${lang === 'de' ? 'Wissenschaftliche Methodik: Pennebaker LIWC · Farrell et al. (MIT Sloan 2025) · Yarkoni (2010) · Wilton (2021)' : 'Methodology: Pennebaker LIWC · Farrell et al. (MIT Sloan 2025) · Yarkoni (2010) · Wilton (2021)'}">
-          OCEAN · LIWC
-        </span>
-      </div>
-
-      <div class="bigfive-grid">
-        ${BIG_FIVE_META.map((dim) => {
-          const val = bigFive[dim.key];
-          return `
-            <div class="bigfive-card">
-              <div class="bigfive-head">
-                <span class="bigfive-code" style="color:${dim.color};border-color:${dim.color}44;">${dim.short}</span>
-                <span class="bigfive-score" style="color:${dim.color}">${val}<span style="font-size:10.5px;color:var(--text-muted)">/100</span></span>
-              </div>
-              <div class="bigfive-name">${esc(dim.name[lang])}</div>
-              <div class="bar-track" style="margin:6px 0;"><div class="bar-fill" style="width:${val}%;background:${dim.color}"></div></div>
-              <div class="bigfive-desc">${esc(dim.desc[lang])}</div>
-            </div>
-          `;
-        }).join('')}
+        ${
+          (dossierUi.profileTab || 'ocean') === 'ocean'
+            ? `
+          <div class="bigfive-compact-list">
+            ${BIG_FIVE_META.map((dim) => {
+              const val = bigFive[dim.key];
+              return `
+                <div class="bigfive-compact-row">
+                  <div class="bigfive-compact-head">
+                    <span class="bigfive-compact-left">
+                      <span class="bigfive-code" style="color:${dim.color};border-color:${dim.color}44;">${dim.short}</span>
+                      <span>${esc(dim.name[lang])}</span>
+                    </span>
+                    <span class="mono-label" style="color:${dim.color};font-size:12px;">${val}</span>
+                  </div>
+                  <div class="bar-track"><div class="bar-fill" style="width:${val}%;background:${dim.color}"></div></div>
+                  <div class="bigfive-desc">${esc(dim.desc[lang])}</div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `
+            : `<div class="radar-wrap">${renderRadarSvg(player, lang)}</div>`
+        }
       </div>
     </section>
 
@@ -1186,7 +1196,7 @@ export function renderDossier(state) {
         <h2 class="section-title">${esc(t(lang, 'dossier.lexiconTitle'))}</h2>
         <p class="section-sub">${esc(t(lang, 'dossier.lexiconSub'))}</p>
 
-        <div style="margin-top:16px;">
+        <div style="margin-top:14px;">
           <div class="mono-label">${esc(t(lang, 'dossier.weVsI'))}</div>
           <div class="ratio-bar">
             <div class="ratio-we" style="width:${player.lexicon.weRatio}%"></div>
@@ -1211,47 +1221,31 @@ export function renderDossier(state) {
 
         <div class="metric-pair">
           <div class="metric-tile">
-            <div class="mono-label">${esc(t(lang, 'dossier.accountability'))}</div>
-            <div class="metric-tile-val" style="color:var(--accent-violet)">${player.lexicon.accountabilityIndex}<span style="font-size:12px;color:var(--text-muted)">/100</span></div>
-            <div class="metric-tile-desc">${esc(t(lang, 'dossier.accountabilityDesc'))}</div>
-          </div>
-          <div class="metric-tile">
             <div class="mono-label">${esc(t(lang, 'dossier.directness'))}</div>
-            <div class="metric-tile-val" style="color:var(--accent-canary)">${player.lexicon.directnessIndex}<span style="font-size:12px;color:var(--text-muted)">/100</span></div>
+            <div class="metric-tile-val" style="color:var(--accent-canary)">${player.lexicon.directnessIndex}</div>
             <div class="metric-tile-desc">${esc(t(lang, 'dossier.directnessDesc'))}</div>
           </div>
-        </div>
-
-        <div class="psych-liwc-strip">
-          <div class="psych-liwc-cell">
+          <div class="metric-tile">
             <div class="mono-label">${lang === 'de' ? 'SCRIPT-BREAK SIGNAL' : 'SCRIPT-BREAK SIGNAL'}</div>
-            <div class="psych-liwc-val" style="color:${psych.scriptBreakScore >= 76 ? 'var(--accent-emerald)' : psych.scriptBreakScore >= 56 ? 'var(--accent-sky)' : 'var(--accent-amber)'}">
-              ${psych.scriptBreakScore}/100
+            <div class="metric-tile-val" style="color:${psych.scriptBreakScore >= 76 ? 'var(--accent-emerald)' : psych.scriptBreakScore >= 56 ? 'var(--accent-sky)' : 'var(--accent-amber)'}">
+              ${psych.scriptBreakScore}
             </div>
-            <div class="psych-liwc-sub">
+            <div class="metric-tile-desc">
               ${
                 lang === 'de'
-                  ? `Floskeln: ${psych.clicheRate}% · Druck/Krise: ${psych.highSignalShare}%`
-                  : `Clichés: ${psych.clicheRate}% · Pressure/Loss: ${psych.highSignalShare}%`
-              }
-            </div>
-          </div>
-          <div class="psych-liwc-cell">
-            <div class="mono-label">${lang === 'de' ? 'LIWC STRESS-MARKER' : 'LIWC STRESS MARKERS'}</div>
-            <div class="psych-liwc-val" style="color:var(--text-primary)">
-              ${psych.negationRate}% <span style="font-size:10px;color:var(--text-muted)">NEG</span> · ${psych.absoluteRate}% <span style="font-size:10px;color:var(--text-muted)">ABS</span>
-            </div>
-            <div class="psych-liwc-sub">
-              ${
-                lang === 'de'
-                  ? `Verneinungen & Absolutwörter · Stichprobe: ${psych.totalQuotes} Zitate (${psych.contextsCount} Kontexte)`
-                  : `Negations & absolutes · Sample: ${psych.totalQuotes} quotes (${psych.contextsCount} contexts)`
+                  ? `Floskeln: ${psych.clicheRate}% · Niederlagen-Belege: ${psych.lossQuotes}`
+                  : `Clichés: ${psych.clicheRate}% · Defeat quotes: ${psych.lossQuotes}`
               }
             </div>
           </div>
         </div>
 
-        <div style="margin-top:16px;">
+        <div class="liwc-inline-bar">
+          <span>LIWC · ${psych.negationRate}% NEG · ${psych.absoluteRate}% ABS</span>
+          <span style="color:var(--text-muted);">${lang === 'de' ? `Stichprobe: ${psych.totalQuotes} Zitate (${psych.contextsCount} Kontexte)` : `Sample: ${psych.totalQuotes} quotes (${psych.contextsCount} contexts)`}</span>
+        </div>
+
+        <div style="margin-top:14px;">
           <div class="mono-label">${esc(t(lang, 'dossier.signaturePhrases'))}</div>
           <div class="marker-chips">
             ${player.lexicon.markers[lang].map((m) => `<span class="marker-chip">${esc(m)}</span>`).join('')}
@@ -1501,14 +1495,18 @@ export function renderCompare(state) {
   const playerA = players.find((p) => p.id === compareIds[0]) || players[0];
   const playerB = players.find((p) => p.id === compareIds[1]) || players[1] || players[0];
 
-  const calmer = playerA.traits.composure >= playerB.traits.composure ? playerA : playerB;
-  const bolder = playerA.traits.courage >= playerB.traits.courage ? playerA : playerB;
-  const riskier = playerA.traits.volatility >= playerB.traits.volatility ? playerA : playerB;
+  const b5A = computeBigFive(playerA);
+  const b5B = computeBigFive(playerB);
+  const leadA = getLeadership(playerA);
+  const leadB = getLeadership(playerB);
+  const calmer = b5A.emotionalStability >= b5B.emotionalStability ? playerA : playerB;
+  const bolder = b5A.extraversion >= b5B.extraversion ? playerA : playerB;
+  const moreConsc = b5A.conscientiousness >= b5B.conscientiousness ? playerA : playerB;
 
   const fitText =
     lang === 'de'
-      ? `${calmer.name} bietet die stabilere Gelassenheit unter Druck (${calmer.traits.composure}/100) und das ruhigere Medienprofil. ${bolder.name} zeigt die stärkeren Durchsetzungs-Signale (${bolder.traits.courage}/100). Im Risikovergleich erfordert ${riskier.name} (Impulsivität ${riskier.traits.volatility}/100) deutlich klarere kommunikative Leitplanken im Vereinsumfeld.`
-      : `${calmer.name} delivers steadier composure under pressure (${calmer.traits.composure}/100) and a cleaner media footprint. ${bolder.name} leads in assertiveness & courage indicators (${bolder.traits.courage}/100). From a due-diligence perspective, ${riskier.name} (volatility ${riskier.traits.volatility}/100) requires tighter communication guardrails in high-scrutiny dressing rooms.`;
+      ? `${calmer.name} bringt die höhere emotionale Stabilität unter Druck und das ruhigere Medienprofil mit. ${bolder.name} übernimmt die deutlich lautere Wortführerschaft in der Kabine. Im täglichen Leistungsanspruch und in der Konstanz liegt ${moreConsc.name} vorn.`
+      : `${calmer.name} brings higher emotional stability under pressure and a steadier media footprint. ${bolder.name} carries the louder vocal presence in the dressing room. On daily accountability standards and consistency, ${moreConsc.name} holds the edge.`;
 
   return `
     <div class="section-header" style="margin-bottom:18px;">
@@ -1588,25 +1586,47 @@ export function renderCompare(state) {
             </tr>
           </thead>
           <tbody>
-            ${(() => {
-              const lA = getLeadership(playerA).score;
-              const lB = getLeadership(playerB).score;
-              const lDiff = lA - lB;
-              const lDiffStr = lDiff > 0 ? `+${lDiff}` : `${lDiff}`;
+            <tr style="background:var(--bg-inset);">
+              <td>
+                <span style="display:inline-flex;align-items:center;gap:7px;font-weight:600;">
+                  <span class="trait-square" style="background:var(--accent-emerald)"></span>
+                  <span>${lang === 'de' ? 'Führungs-Profil' : 'Leadership'}</span>
+                </span>
+              </td>
+              <td class="num">${renderGradeBadge(scoreToGrade(leadA.score), 'xs')}</td>
+              <td class="num">${renderGradeBadge(scoreToGrade(leadB.score), 'xs')}</td>
+              <td class="num" style="color:var(--text-muted)">${leadA.score === leadB.score ? '0' : leadA.score > leadB.score ? `+${leadA.score - leadB.score}` : `${leadA.score - leadB.score}`}</td>
+            </tr>
+            <tr style="background:var(--bg-inset);">
+              <td>
+                <span style="display:inline-flex;align-items:center;gap:7px;font-weight:600;">
+                  <span class="trait-square" style="background:var(--accent-sky)"></span>
+                  <span>${lang === 'de' ? 'Druckresistenz' : 'Pressure Resilience'}</span>
+                </span>
+              </td>
+              <td class="num">${renderGradeBadge(scoreToGrade(leadA.resilienceScore), 'xs')}</td>
+              <td class="num">${renderGradeBadge(scoreToGrade(leadB.resilienceScore), 'xs')}</td>
+              <td class="num" style="color:var(--text-muted)">${leadA.resilienceScore === leadB.resilienceScore ? '0' : leadA.resilienceScore > leadB.resilienceScore ? `+${leadA.resilienceScore - leadB.resilienceScore}` : `${leadA.resilienceScore - leadB.resilienceScore}`}</td>
+            </tr>
+            ${BIG_FIVE_META.map((dim) => {
+              const a = b5A[dim.key];
+              const b = b5B[dim.key];
+              const diff = a - b;
+              const diffStr = diff > 0 ? `+${diff}` : `${diff}`;
               return `
-                <tr style="background:var(--bg-inset);">
+                <tr>
                   <td>
-                    <span style="display:inline-flex;align-items:center;gap:7px;font-weight:600;">
-                      <span class="trait-square" style="background:var(--accent-emerald)"></span>
-                      <span>${lang === 'de' ? 'Führungs-Rating (Leadership)' : 'Leadership Index'}</span>
+                    <span style="display:inline-flex;align-items:center;gap:7px;">
+                      <span class="bigfive-code" style="width:18px;height:18px;font-size:10px;color:${dim.color};border-color:${dim.color}44;">${dim.short}</span>
+                      <span>${esc(dim.name[lang])}</span>
                     </span>
                   </td>
-                  <td class="num" style="color:var(--accent-emerald)">${lA}</td>
-                  <td class="num" style="color:var(--accent-canary)">${lB}</td>
-                  <td class="num" style="color:${lDiff === 0 ? 'var(--text-muted)' : lDiff > 0 ? 'var(--accent-emerald)' : 'var(--accent-canary)'}">${lDiffStr}</td>
+                  <td class="num">${a}</td>
+                  <td class="num">${b}</td>
+                  <td class="num" style="color:${diff === 0 ? 'var(--text-muted)' : diff > 0 ? 'var(--accent-emerald)' : 'var(--accent-canary)'}">${diffStr}</td>
                 </tr>
               `;
-            })()}
+            }).join('')}
             ${TRAIT_META.map((tr) => {
               const a = playerA.traits[tr.key];
               const b = playerB.traits[tr.key];

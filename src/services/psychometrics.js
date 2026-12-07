@@ -8,6 +8,7 @@
 
 const FORMULAIC_CLICHES = [
   /von spiel zu spiel/i,
+  /schritt für schritt/i,
   /weiter hart arbeiten/i,
   /mund abwischen/i,
   /wichtige drei punkte/i,
@@ -17,6 +18,7 @@ const FORMULAIC_CLICHES = [
   /nach vorne schauen/i,
   /kopf hoch/i,
   /auf uns selbst schauen/i,
+  /jeder für jeden/i,
   /step by step/i,
   /game by game/i,
   /one game at a time/i,
@@ -46,6 +48,12 @@ function clamp(v, min = 0, max = 100) {
   return Math.max(min, Math.min(max, Math.round(n)));
 }
 
+function norm(v, floor, ceil) {
+  const n = Number(v);
+  if (Number.isNaN(n)) return 50;
+  return Math.max(0, Math.min(100, ((n - floor) / (ceil - floor)) * 100));
+}
+
 function countMatches(text, regex) {
   if (!text) return 0;
   const m = text.match(regex);
@@ -64,6 +72,7 @@ export function analyzePsycholinguistics(player) {
   let clicheQuotes = 0;
   let scriptBreakQuotes = 0;
   let highSignalQuotes = 0;
+  let lossQuotes = 0;
 
   let weAll = 0;
   let iAll = 0;
@@ -90,10 +99,11 @@ export function analyzePsycholinguistics(player) {
     const ctx = ev?.context || 'pressure';
     contexts.add(ctx);
     if (ev?.sourceType) sourceTypes.add(ev.sourceType);
+    if (ctx === 'loss') lossQuotes += 1;
 
-    const isHighSignal = ctx === 'loss' || ctx === 'pressure' || ev?.sourceType === 'press';
+    const isHighSignal = ctx === 'loss' || ctx === 'pressure';
     if (isHighSignal) highSignalQuotes += 1;
-    if (!isCliche && (ctx === 'loss' || ctx === 'pressure' || words.length >= 16)) {
+    if (!isCliche && (ctx === 'loss' || (ctx === 'pressure' && words.length >= 16))) {
       scriptBreakQuotes += 1;
     }
 
@@ -121,15 +131,17 @@ export function analyzePsycholinguistics(player) {
   const dirIdx = Number(player?.lexicon?.directnessIndex ?? 68);
   const acc = Number(player?.traits?.accountability ?? 68);
 
-  // Script-Break Authenticity Index (Wilton 2019/2021): separates unscripted signal from media clichés
-  const scriptBreakScore = clamp(
-    (1 - clicheQuotes / denomQuotes) * 32 +
-      (highSignalQuotes / denomQuotes) * 24 +
-      (dirIdx / 100) * 28 +
-      (acc / 100) * 16,
-    18,
-    98
-  );
+  // Script-Break Authenticity Index (Wilton 2019/2021): requires real defeat/pressure proof to score high
+  const lossProofBonus = Math.min(20, lossQuotes * 7);
+  let rawScriptBreak =
+    (1 - clicheQuotes / denomQuotes) * 24 +
+    (highSignalQuotes / denomQuotes) * 16 +
+    norm(dirIdx, 54, 94) * 0.34 +
+    norm(acc, 55, 95) * 0.12 +
+    lossProofBonus;
+  // Without any defeat quotes, cap Script-Break honestly (never claim 85+ script-break without crisis proof)
+  if (lossQuotes === 0) rawScriptBreak = Math.min(rawScriptBreak, 68);
+  const scriptBreakScore = clamp(rawScriptBreak, 18, 96);
 
   // Pronoun Shift after Defeats (Pennebaker / File): does "We" hold up after losses?
   const lossPronTotal = weLoss + iLoss;
@@ -154,6 +166,7 @@ export function analyzePsycholinguistics(player) {
   return {
     totalQuotes,
     totalWords,
+    lossQuotes,
     scriptBreakScore,
     scriptBreakTier,
     scriptBreakQuotes,
@@ -171,7 +184,7 @@ export function analyzePsycholinguistics(player) {
 
 /**
  * Continuous Big-Five Personality Model (OCEAN) derived from behavioral traits + LIWC signals.
- * Uses Emotional Stability (inverse Neuroticism) so all 5 bars read cleanly as higher = stronger asset.
+ * Calibrated honestly against pro-football baselines so quiet profiles do not get inflated Extraversion.
  */
 export function computeBigFive(player, psychInput = null) {
   const psych = psychInput || analyzePsycholinguistics(player);
@@ -197,7 +210,7 @@ export function computeBigFive(player, psychInput = null) {
   const conscientiousness = clamp(
     acc * 0.46 + med * 0.24 + team * 0.16 + comp * 0.14 - absPenalty * 0.4,
     20,
-    98
+    96
   );
 
   // Emotional Stability (inverse Neuroticism): passionate accountable captains are NOT fragile/neurotic
@@ -205,24 +218,28 @@ export function computeBigFive(player, psychInput = null) {
   const emotionalStability = clamp(
     comp * 0.36 + (100 - effVol) * 0.3 + lossComp * 0.19 + presComp * 0.15 - absPenalty * 0.6,
     18,
-    98
+    96
   );
 
   // Agreeableness (Team-Verträglichkeit): collective focus, protective loyalty, low ego friction
   const agreeableness = clamp(
     team * 0.54 + Math.min(100, weRatio * 1.5) * 0.18 + (100 - vol * 0.65) * 0.16 + med * 0.12,
     20,
-    98
+    96
   );
 
-  // Extraversion / Assertiveness (Führungs-Extraversion): vocal presence, courage, directness
-  const extraversion = clamp(cou * 0.46 + dir * 0.34 + acc * 0.2, 20, 98);
-
-  // Openness / Cognitive Adaptability (Reflektiertheit & Anpassung): unscripted reflection, low cliché rigidity
-  const openness = clamp(
-    psych.scriptBreakScore * 0.38 + acc * 0.28 + cou * 0.18 + comp * 0.16,
+  // Extraversion / Vocal Assertiveness (Führungs-Extraversion): strictly spread to match Vocal Presence!
+  const extraversion = clamp(
+    norm(cou, 58, 96) * 0.5 + norm(dir, 58, 92) * 0.38 + norm(acc, 56, 96) * 0.12,
     20,
-    98
+    96
+  );
+
+  // Openness / Cognitive Adaptability (Reflektiertheit & Offenheit): unscripted reflection & learning mindset
+  const openness = clamp(
+    psych.scriptBreakScore * 0.42 + norm(acc, 52, 95) * 0.32 + norm(comp, 48, 94) * 0.26,
+    22,
+    96
   );
 
   return {
