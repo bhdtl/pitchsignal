@@ -101,7 +101,9 @@ const state = {
     targetName: '',
     step: 0,
     suggestOpen: false,
+    noSources: null, // { name } when 0 public interviews exist
   },
+  customSourceTargetName: '',
   coachDiscovery: {
     query: '',
     scanning: false,
@@ -466,6 +468,7 @@ async function runDiscoveryScan(rawName, forceRefresh = false) {
   state.discovery.targetName = name;
   state.discovery.scanning = true;
   state.discovery.step = 0;
+  state.discovery.noSources = null;
   render();
 
   const timers = [
@@ -502,6 +505,13 @@ async function runDiscoveryScan(rawName, forceRefresh = false) {
     }
 
     state.discovery.scanning = false;
+    if (res.status === 404 && res.data?.code === 'NO_SOURCES_FOUND') {
+      state.discovery.noSources = {
+        name: res.data?.playerName || name,
+      };
+      render();
+      return;
+    }
     render();
     const errDetail =
       res.data?.error ||
@@ -1112,7 +1122,21 @@ document.addEventListener('click', (e) => {
   }
 
   if (action === 'open-add-source') {
+    state.customSourceTargetName = '';
     state.modal = 'add-source';
+    render();
+    return;
+  }
+
+  if (action === 'open-add-source-new') {
+    state.customSourceTargetName = actionEl.dataset.name || state.discovery.noSources?.name || '';
+    state.modal = 'add-source';
+    render();
+    return;
+  }
+
+  if (action === 'dismiss-no-sources') {
+    state.discovery.noSources = null;
     render();
     return;
   }
@@ -1216,8 +1240,10 @@ document.addEventListener('submit', async (e) => {
   if (e.target.id === 'add-source-form') {
     e.preventDefault();
     const fd = new FormData(e.target);
-    const player = state.players.find((p) => p.id === state.selectedPlayerId);
-    if (!player) return;
+    const isNewTarget = Boolean(state.customSourceTargetName);
+    const player = isNewTarget ? null : state.players.find((p) => p.id === state.selectedPlayerId);
+    const targetName = isNewTarget ? state.customSourceTargetName : player?.name || '';
+    if (!targetName) return;
 
     const sourceType = fd.get('sourceType') || 'youtube';
     const context = fd.get('context') || 'loss';
@@ -1226,24 +1252,43 @@ document.addEventListener('submit', async (e) => {
     const quote = String(fd.get('quote') || '').trim();
 
     state.modal = null;
+    state.customSourceTargetName = '';
     render();
 
     showToast(
       state.lang === 'de'
-        ? 'Quelle wird ausgelesen und analysiert...'
-        : 'Reading and analyzing source...'
+        ? isNewTarget
+          ? `Start-Profil für ${targetName} wird aus deiner Quelle erstellt...`
+          : 'Quelle wird ausgelesen und analysiert...'
+        : isNewTarget
+          ? `Creating starter profile for ${targetName} from your source...`
+          : 'Reading and analyzing source...'
     );
     try {
       const res = await addCustomSourceLive({
-        playerId: player.id,
-        playerName: player.name,
+        playerId: player ? player.id : '',
+        playerName: targetName,
+        createIfMissing: isNewTarget,
         sourceType,
         context,
         title,
         url,
         quote,
       });
-      if (res.ok && res.data?.evidence) {
+      if (res.ok && res.data?.createdDossier && res.data?.dossier) {
+        const dossier = res.data.dossier;
+        state.discovery.noSources = null;
+        state.discovery.query = '';
+        upsertPlayerInState(dossier);
+        openPlayer(dossier.id);
+        showToast(
+          state.lang === 'de'
+            ? `Start-Dossier für ${dossier.name} aus deiner Quelle erstellt (Begrenzte Datenbasis).`
+            : `Starter dossier created for ${dossier.name} from your source (Limited Data).`
+        );
+        return;
+      }
+      if (res.ok && res.data?.evidence && player) {
         const ev = res.data.evidence;
         player.sourcesBreakdown[ev.sourceType] = (player.sourcesBreakdown[ev.sourceType] || 0) + 1;
         player.evidence.unshift(ev);

@@ -641,7 +641,34 @@ export function renderOverview(state) {
               step: discovery.step,
               steps: scanSteps,
             })
-          : ''
+          : discovery.noSources
+            ? `
+          <div class="no-sources-card">
+            <div class="no-sources-head">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <span class="pill pill-moderate">${lang === 'de' ? 'KEINE DATENBASIS · 0 INTERVIEWS' : 'NO DATA BASIS · 0 INTERVIEWS'}</span>
+                <strong style="font-size:14px;color:var(--text-primary);">${esc(discovery.noSources.name)}</strong>
+              </div>
+              <button type="button" class="btn btn-ghost" style="padding:4px 8px;font-size:12px;" data-action="dismiss-no-sources">✕</button>
+            </div>
+            <p class="no-sources-desc">
+              ${
+                lang === 'de'
+                  ? `Für ${esc(discovery.noSources.name)} wurden keine belastbaren öffentlichen Interviews gefunden. PitchSignal erstellt bewusst kein geschätztes Charakterprofil ohne verifizierte Originalzitate.`
+                  : `No verifiable public interviews were found for ${esc(discovery.noSources.name)}. PitchSignal intentionally does not fabricate character profiles without primary quotes.`
+              }
+            </p>
+            <div class="no-sources-actions">
+              <button type="button" class="btn btn-primary" data-action="open-add-source-new" data-name="${esc(discovery.noSources.name)}">
+                + ${lang === 'de' ? 'Eigene Interview-Quelle / YouTube-Link einspeisen' : 'Add Custom Interview / YouTube Link'}
+              </button>
+              <button type="button" class="btn" data-action="quick-scan" data-name="${esc(discovery.noSources.name)}">
+                ${lang === 'de' ? 'Erneut suchen' : 'Retry Search'}
+              </button>
+            </div>
+          </div>
+        `
+            : ''
       }
     </section>
 
@@ -1814,12 +1841,21 @@ export function renderModals(state) {
   if (!modal) return '';
 
   if (modal === 'add-source') {
+    const newTarget = state.customSourceTargetName || '';
     return `
       <div class="modal-backdrop" data-action="close-modal-backdrop">
         <div class="modal-card">
           <div class="modal-header">
-            <h3 class="section-title">${esc(t(lang, 'modal.addSourceTitle'))}</h3>
-            <p class="section-sub">${esc(t(lang, 'modal.addSourceSub'))}</p>
+            <h3 class="section-title">${newTarget ? `${esc(t(lang, 'modal.addSourceTitle'))} · ${esc(newTarget)}` : esc(t(lang, 'modal.addSourceTitle'))}</h3>
+            <p class="section-sub">
+              ${
+                newTarget
+                  ? (lang === 'de'
+                      ? `PitchSignal liest deinen YouTube- oder Artikel-Link aus und erstellt daraus ein belegbasiertes Start-Profil für ${esc(newTarget)}.`
+                      : `PitchSignal extracts your YouTube or article link and creates an evidence-backed starter profile for ${esc(newTarget)}.`)
+                  : esc(t(lang, 'modal.addSourceSub'))
+              }
+            </p>
           </div>
           <form id="add-source-form">
             <div class="modal-body">

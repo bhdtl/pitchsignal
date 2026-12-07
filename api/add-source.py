@@ -8,11 +8,14 @@ from _lib import (
     SupabaseStore,
     call_openrouter,
     extract_youtube_id,
+    fetch_live_entity_bio,
     fetch_youtube_transcript,
     get_openrouter_key,
     make_source_id,
     read_json_body,
     send_json,
+    slugify,
+    synthesize_dossier,
 )
 
 
@@ -26,10 +29,14 @@ class handler(BaseHTTPRequestHandler):
         url = str(body.get("url") or "").strip()
         context = str(body.get("context") or "loss").strip()
         user_quote = str(body.get("quote") or "").strip()
+        create_if_missing = bool(body.get("createIfMissing", False))
 
-        if not player_id or not url:
-            send_json(self, 400, {"error": "playerId and url are required"})
+        if not url or (not player_id and not (create_if_missing and player_name)):
+            send_json(self, 400, {"error": "playerId (or playerName with createIfMissing) and url are required"})
             return
+
+        if not player_id:
+            player_id = slugify(player_name)
 
         yt_id = extract_youtube_id(url)
         transcript_text = ""
@@ -40,6 +47,50 @@ class handler(BaseHTTPRequestHandler):
             transcript_text, first_ts = fetch_youtube_transcript(yt_id, max_chars=2600)
             if transcript_text:
                 timestamp_label = first_ts
+
+        store = SupabaseStore()
+        # If creating a brand-new starter dossier from a scout's custom source (0-source fallback flow)
+        if create_if_missing and (not store.configured or not store.get_player(player_id)):
+            bio_context = fetch_live_entity_bio(player_name, role="player")
+            resolved_name = bio_context.get("resolvedName") or player_name
+            synthetic_content = (
+                transcript_text
+                or user_quote
+                or f"Scout-provided interview source for {resolved_name}: {title} ({url}). Match context: {context}."
+            )
+            synthetic_source = {
+                "source_type": source_type if source_type in ("youtube", "press", "pk") else "press",
+                "outlet": "YouTube (Custom)" if yt_id else "Scout Custom Source",
+                "title": title[:160],
+                "url": url,
+                "published_date": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+                "within_12m": True,
+                "tier": "primary",
+                "lane": "custom",
+                "timestamp_label": timestamp_label,
+                "content": synthetic_content[:2600],
+            }
+            dossier, err = synthesize_dossier(resolved_name, [synthetic_source], bio_context=bio_context)
+            if err or not dossier:
+                send_json(self, 502, {"error": err or "Could not build profile from custom source."})
+                return
+            dossier["confidence"] = "low"
+            persisted = False
+            if store.configured:
+                store.upsert_dossier(dossier)
+                persisted = True
+            send_json(
+                self,
+                200,
+                {
+                    "ok": True,
+                    "createdDossier": True,
+                    "persisted": persisted,
+                    "transcriptExtracted": bool(transcript_text),
+                    "dossier": dossier,
+                },
+            )
+            return
 
         quote_original = user_quote
         quote_translated = None

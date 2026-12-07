@@ -747,19 +747,21 @@ def discover_player_sources(
     days: int | None = None,
     exclude_urls: set[str] | None = None,
     batch_mode: bool = False,
+    context_hint: str = "",
 ) -> list[dict]:
     """5-lane parallel deep discovery engine (full advanced depth for maximum quote quality)."""
     exclude = {u.strip().lower() for u in (exclude_urls or set()) if u}
     last_name = player_name.strip().split()[-1].lower()
     recent_days = days if days else 365
     depth = "advanced"
+    hint_q = f" ({context_hint.strip()})" if context_hint and context_hint.strip() else ""
 
     # Run all 5 discovery lanes in parallel with full advanced depth!
     lane_specs = [
         (
             "yt_recent",
             lambda: tavily_search(
-                f'"{player_name}" interview OR "post match" OR "nach dem spiel" OR Sky OR DAZN OR Sportschau',
+                f'"{player_name}"{hint_q} interview OR "post match" OR "nach dem spiel" OR Sky OR DAZN OR Sportschau',
                 max_results=8,
                 include_domains=["youtube.com", "youtu.be"],
                 include_raw_content=False,
@@ -770,7 +772,7 @@ def discover_player_sources(
         (
             "yt_pk_deep",
             lambda: tavily_search(
-                f'"{player_name}" Pressekonferenz OR "press conference" OR Interview OR Podcast OR Sportstudio',
+                f'"{player_name}"{hint_q} Pressekonferenz OR "press conference" OR Interview OR Podcast OR Sportstudio',
                 max_results=8,
                 include_domains=["youtube.com", "youtu.be"],
                 include_raw_content=False,
@@ -781,7 +783,7 @@ def discover_player_sources(
         (
             "press_recent",
             lambda: tavily_search(
-                f'"{player_name}" interview OR "nach dem spiel" OR "post match" OR "mixed zone" OR "erklärte"',
+                f'"{player_name}"{hint_q} interview OR "nach dem spiel" OR "post match" OR "mixed zone" OR "erklärte"',
                 max_results=8,
                 exclude_domains=EXCLUDED_PRESS_DOMAINS,
                 include_raw_content=True,
@@ -792,7 +794,7 @@ def discover_player_sources(
         (
             "press_longform",
             lambda: tavily_search(
-                f'"{player_name}" "im Interview" OR interview OR Porträt OR Führungsspieler OR Mentalität OR Kapitän OR kicker OR "liga2-online" OR 11Freunde',
+                f'"{player_name}"{hint_q} "im Interview" OR interview OR Porträt OR Führungsspieler OR Mentalität OR Kapitän OR kicker OR "liga2-online" OR 11Freunde',
                 max_results=8,
                 exclude_domains=EXCLUDED_PRESS_DOMAINS,
                 include_raw_content=True,
@@ -803,7 +805,7 @@ def discover_player_sources(
         (
             "friction",
             lambda: tavily_search(
-                f'"{player_name}" Niederlage OR Kritik OR Frust OR Kontroverse OR Auswechslung OR "after defeat" OR "frustrated"',
+                f'"{player_name}"{hint_q} Niederlage OR Kritik OR Frust OR Kontroverse OR Auswechslung OR "after defeat" OR "frustrated"',
                 max_results=6,
                 exclude_domains=EXCLUDED_PRESS_DOMAINS,
                 include_raw_content=False,

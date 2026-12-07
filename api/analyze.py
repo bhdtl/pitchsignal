@@ -104,12 +104,21 @@ class handler(BaseHTTPRequestHandler):
         discovered = discover_player_sources(search_name, batch_mode=batch_mode)
         if not discovered and search_name.lower() != player_name.lower():
             discovered = discover_player_sources(player_name, batch_mode=batch_mode)
+        # Disambiguated football fallback for generic names (e.g. "Paul Will" where "Paul" + "will" collide in English)
+        if not discovered:
+            fb_parts = ["Fußball", "Bundesliga", "football"]
+            if club_hint:
+                fb_parts.insert(0, f'"{club_hint}"')
+            fallback_hint = " OR ".join(fb_parts)
+            discovered = discover_player_sources(search_name, batch_mode=batch_mode, context_hint=fallback_hint)
         if not discovered:
             send_json(
                 self,
                 404,
                 {
-                    "error": f"No public interviews or press sources found for '{search_name}'. Check spelling or try adding a custom source.",
+                    "code": "NO_SOURCES_FOUND",
+                    "playerName": search_name,
+                    "error": f"No public interviews or press sources found for '{search_name}'. Check spelling or add a custom interview link.",
                 },
             )
             return
