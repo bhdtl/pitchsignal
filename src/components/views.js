@@ -1496,19 +1496,93 @@ export function renderCompare(state) {
   }
   const playerA = players.find((p) => p.id === compareIds[0]) || players[0];
   const playerB = players.find((p) => p.id === compareIds[1]) || players[1] || players[0];
+  const activeTab = state.compareTab === 'traits' ? 'traits' : 'ocean';
 
-  const b5A = computeBigFive(playerA);
-  const b5B = computeBigFive(playerB);
+  const psychA = analyzePsycholinguistics(playerA);
+  const psychB = analyzePsycholinguistics(playerB);
+  const b5A = computeBigFive(playerA, psychA);
+  const b5B = computeBigFive(playerB, psychB);
   const leadA = getLeadership(playerA);
   const leadB = getLeadership(playerB);
-  const calmer = b5A.emotionalStability >= b5B.emotionalStability ? playerA : playerB;
-  const bolder = b5A.extraversion >= b5B.extraversion ? playerA : playerB;
-  const moreConsc = b5A.conscientiousness >= b5B.conscientiousness ? playerA : playerB;
+  const archA = classifyPlayerArchetype(playerA).primary;
+  const archB = classifyPlayerArchetype(playerB).primary;
+  const riskA = classifyRiskNuance(playerA);
+  const riskB = classifyRiskNuance(playerB);
+  const pairSyn = playerA.id !== playerB.id ? computePairSynergy(playerA, playerB, lang) : null;
+  const srcA = totalSources(playerA);
+  const srcB = totalSources(playerB);
 
-  const fitText =
-    lang === 'de'
-      ? `${calmer.name} bringt die höhere emotionale Stabilität unter Druck und das ruhigere Medienprofil mit. ${bolder.name} übernimmt die deutlich lautere Wortführerschaft in der Kabine. Im täglichen Leistungsanspruch und in der Konstanz liegt ${moreConsc.name} vorn.`
-      : `${calmer.name} brings higher emotional stability under pressure and a steadier media footprint. ${bolder.name} carries the louder vocal presence in the dressing room. On daily accountability standards and consistency, ${moreConsc.name} holds the edge.`;
+  // Honest threshold-aware Sporting Director comparison verdict (never fabricates fake gaps on ties!)
+  const fitParts = [];
+  const stabDiff = b5A.emotionalStability - b5B.emotionalStability;
+  const extraDiff = b5A.extraversion - b5B.extraversion;
+  const conscDiff = b5A.conscientiousness - b5B.conscientiousness;
+  const maxExtra = Math.max(b5A.extraversion, b5B.extraversion);
+
+  if (lang === 'de') {
+    if (Math.abs(stabDiff) >= 6) {
+      const winner = stabDiff > 0 ? playerA : playerB;
+      fitParts.push(`${winner.name} bringt die spürbar höhere emotionale Stabilität unter Druck mit.`);
+    } else {
+      fitParts.push(`In der emotionalen Stabilität unter Druck liegen beide Spieler praktisch auf Augenhöhe.`);
+    }
+
+    if (Math.abs(extraDiff) >= 8 && maxExtra >= 70) {
+      const louder = extraDiff > 0 ? playerA : playerB;
+      fitParts.push(`${louder.name} übernimmt die deutlich lautere Wortführerschaft in der Kabine.`);
+    } else if (maxExtra < 66) {
+      fitParts.push(`Beide Profile agieren eher ruhig und sachlich statt als laute Wortführer.`);
+    } else if (Math.abs(extraDiff) >= 6) {
+      const louder = extraDiff > 0 ? playerA : playerB;
+      fitParts.push(`${louder.name} tritt kommunikativ etwas offensiver auf.`);
+    } else {
+      fitParts.push(`Auch in der verbalen Präsenz bewegen sich beide auf einem ähnlichen Niveau.`);
+    }
+
+    if (Math.abs(conscDiff) >= 6) {
+      const moreC = conscDiff > 0 ? playerA : playerB;
+      fitParts.push(`Im täglichen Leistungsanspruch und in der Konstanz liegt ${moreC.name} klar vorn.`);
+    } else {
+      fitParts.push(`Bei Leistungsanspruch und Gewissenhaftigkeit zeigen beide ein vergleichbares Fundament.`);
+    }
+
+    const thin = srcA < 4 ? playerA : srcB < 4 ? playerB : null;
+    if (thin) {
+      fitParts.push(`Hinweis zur Datenbasis: Für ${thin.name} liegen erst wenige geprüfte Quellen vor, daher ist die Vergleichbarkeit noch eingeschränkt.`);
+    }
+  } else {
+    if (Math.abs(stabDiff) >= 6) {
+      const winner = stabDiff > 0 ? playerA : playerB;
+      fitParts.push(`${winner.name} brings noticeably higher emotional stability under pressure.`);
+    } else {
+      fitParts.push(`Both players sit virtually level on emotional stability under pressure.`);
+    }
+
+    if (Math.abs(extraDiff) >= 8 && maxExtra >= 70) {
+      const louder = extraDiff > 0 ? playerA : playerB;
+      fitParts.push(`${louder.name} carries the much louder vocal presence in the dressing room.`);
+    } else if (maxExtra < 66) {
+      fitParts.push(`Both profiles operate calmly and quietly rather than as loud vocal drivers.`);
+    } else if (Math.abs(extraDiff) >= 6) {
+      const louder = extraDiff > 0 ? playerA : playerB;
+      fitParts.push(`${louder.name} is slightly more assertive vocally.`);
+    } else {
+      fitParts.push(`Vocal presence is closely matched across both profiles.`);
+    }
+
+    if (Math.abs(conscDiff) >= 6) {
+      const moreC = conscDiff > 0 ? playerA : playerB;
+      fitParts.push(`On daily standards and conscientiousness, ${moreC.name} holds a clear edge.`);
+    } else {
+      fitParts.push(`Both show a closely matched floor in daily standards and conscientiousness.`);
+    }
+
+    const thin = srcA < 4 ? playerA : srcB < 4 ? playerB : null;
+    if (thin) {
+      fitParts.push(`Data note: ${thin.name} currently has a limited verified source sample, so treat fine margins cautiously.`);
+    }
+  }
+  const fitText = fitParts.join(' ');
 
   return `
     <div class="section-header" style="margin-bottom:18px;">
@@ -1539,6 +1613,12 @@ export function renderCompare(state) {
           pickerState: state.picker,
           accentColor: 'var(--accent-emerald)',
         })}
+        <div style="margin-top:10px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+          <span class="type-code-pill" style="color:${archA.color};border-color:${archA.color}55;background:${archA.color}14;">
+            <strong>${archA.code}</strong> · ${esc(archA.name[lang])}
+          </span>
+          <span class="pill ${riskA.pillClass}" style="font-size:9.5px;">${esc(riskA.label[lang])}</span>
+        </div>
       </div>
       <div class="compare-vs">VS</div>
       <div class="select-box" style="border-top:2px solid var(--accent-canary)">
@@ -1561,8 +1641,28 @@ export function renderCompare(state) {
           pickerState: state.picker,
           accentColor: 'var(--accent-canary)',
         })}
+        <div style="margin-top:10px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+          <span class="type-code-pill" style="color:${archB.color};border-color:${archB.color}55;background:${archB.color}14;">
+            <strong>${archB.code}</strong> · ${esc(archB.name[lang])}
+          </span>
+          <span class="pill ${riskB.pillClass}" style="font-size:9.5px;">${esc(riskB.label[lang])}</span>
+        </div>
       </div>
     </div>
+
+    ${
+      pairSyn
+        ? `
+      <div class="type-pairing-banner panel" style="margin-bottom:16px;">
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <span class="mono-label" style="color:var(--text-muted);">${lang === 'de' ? 'GEMEINSAME KABINEN-SYNERGIE' : 'DRESSING-ROOM SYNERGY TOGETHER'}</span>
+          ${renderGradeBadge(pairSyn.grade, 'sm')}
+          <span style="font-size:12.5px;color:var(--text-secondary);">${esc(pairSyn.reason)}</span>
+        </div>
+      </div>
+    `
+        : ''
+    }
 
     <div class="compare-grid">
       <div class="panel panel-pad">
@@ -1577,7 +1677,17 @@ export function renderCompare(state) {
       </div>
 
       <div class="panel panel-pad">
-        <div class="mono-label">${esc(t(lang, 'compare.matrixTitle'))}</div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px;flex-wrap:wrap;">
+          <div class="mono-label">${esc(t(lang, 'compare.matrixTitle'))}</div>
+          <div class="syn-tab-switch">
+            <button class="syn-tab-btn ${activeTab === 'ocean' ? 'active' : ''}" style="padding:3px 9px;font-size:11px;" data-action="compare-tab" data-tab="ocean">
+              OCEAN (5)
+            </button>
+            <button class="syn-tab-btn ${activeTab === 'traits' ? 'active' : ''}" style="padding:3px 9px;font-size:11px;" data-action="compare-tab" data-tab="traits">
+              ${lang === 'de' ? 'Dimensionen (6)' : 'Traits (6)'}
+            </button>
+          </div>
+        </div>
         <table class="compare-table">
           <thead>
             <tr>
@@ -1597,7 +1707,7 @@ export function renderCompare(state) {
               </td>
               <td class="num">${renderGradeBadge(scoreToGrade(leadA.score), 'xs')}</td>
               <td class="num">${renderGradeBadge(scoreToGrade(leadB.score), 'xs')}</td>
-              <td class="num" style="color:var(--text-muted)">${leadA.score === leadB.score ? '0' : leadA.score > leadB.score ? `+${leadA.score - leadB.score}` : `${leadA.score - leadB.score}`}</td>
+              <td class="num" style="color:var(--text-muted)">${leadA.score === leadB.score ? '—' : leadA.score > leadB.score ? `+${leadA.score - leadB.score}` : `${leadA.score - leadB.score}`}</td>
             </tr>
             <tr style="background:var(--bg-inset);">
               <td>
@@ -1608,46 +1718,49 @@ export function renderCompare(state) {
               </td>
               <td class="num">${renderGradeBadge(scoreToGrade(leadA.resilienceScore), 'xs')}</td>
               <td class="num">${renderGradeBadge(scoreToGrade(leadB.resilienceScore), 'xs')}</td>
-              <td class="num" style="color:var(--text-muted)">${leadA.resilienceScore === leadB.resilienceScore ? '0' : leadA.resilienceScore > leadB.resilienceScore ? `+${leadA.resilienceScore - leadB.resilienceScore}` : `${leadA.resilienceScore - leadB.resilienceScore}`}</td>
+              <td class="num" style="color:var(--text-muted)">${leadA.resilienceScore === leadB.resilienceScore ? '—' : leadA.resilienceScore > leadB.resilienceScore ? `+${leadA.resilienceScore - leadB.resilienceScore}` : `${leadA.resilienceScore - leadB.resilienceScore}`}</td>
             </tr>
-            ${BIG_FIVE_META.map((dim) => {
-              const a = b5A[dim.key];
-              const b = b5B[dim.key];
-              const diff = a - b;
-              const diffStr = diff > 0 ? `+${diff}` : `${diff}`;
-              return `
-                <tr>
-                  <td>
-                    <span style="display:inline-flex;align-items:center;gap:7px;">
-                      <span class="bigfive-code" style="width:18px;height:18px;font-size:10px;color:${dim.color};border-color:${dim.color}44;">${dim.short}</span>
-                      <span>${esc(dim.name[lang])}</span>
-                    </span>
-                  </td>
-                  <td class="num">${a}</td>
-                  <td class="num">${b}</td>
-                  <td class="num" style="color:${diff === 0 ? 'var(--text-muted)' : diff > 0 ? 'var(--accent-emerald)' : 'var(--accent-canary)'}">${diffStr}</td>
-                </tr>
-              `;
-            }).join('')}
-            ${TRAIT_META.map((tr) => {
-              const a = playerA.traits[tr.key];
-              const b = playerB.traits[tr.key];
-              const diff = a - b;
-              const diffStr = diff > 0 ? `+${diff}` : `${diff}`;
-              return `
-                <tr>
-                  <td>
-                    <span style="display:inline-flex;align-items:center;gap:7px;">
-                      <span class="trait-square" style="background:${tr.color}"></span>
-                      <span>${esc(t(lang, `traits.${tr.key}`))}</span>
-                    </span>
-                  </td>
-                  <td class="num">${a}</td>
-                  <td class="num">${b}</td>
-                  <td class="num" style="color:${diff === 0 ? 'var(--text-muted)' : diff > 0 ? 'var(--accent-emerald)' : 'var(--accent-canary)'}">${diffStr}</td>
-                </tr>
-              `;
-            }).join('')}
+            ${
+              activeTab === 'ocean'
+                ? BIG_FIVE_META.map((dim) => {
+                    const a = b5A[dim.key];
+                    const b = b5B[dim.key];
+                    const diff = a - b;
+                    const diffStr = diff === 0 ? '—' : diff > 0 ? `+${diff}` : `${diff}`;
+                    return `
+                  <tr>
+                    <td>
+                      <span style="display:inline-flex;align-items:center;gap:7px;">
+                        <span class="bigfive-code" style="width:18px;height:18px;font-size:10px;color:${dim.color};border-color:${dim.color}44;">${dim.short}</span>
+                        <span>${esc(dim.name[lang])}</span>
+                      </span>
+                    </td>
+                    <td class="num">${a}</td>
+                    <td class="num">${b}</td>
+                    <td class="num" style="color:${diff === 0 ? 'var(--text-muted)' : diff > 0 ? 'var(--accent-emerald)' : 'var(--accent-canary)'}">${diffStr}</td>
+                  </tr>
+                `;
+                  }).join('')
+                : TRAIT_META.map((tr) => {
+                    const a = playerA.traits[tr.key];
+                    const b = playerB.traits[tr.key];
+                    const diff = a - b;
+                    const diffStr = diff === 0 ? '—' : diff > 0 ? `+${diff}` : `${diff}`;
+                    return `
+                  <tr>
+                    <td>
+                      <span style="display:inline-flex;align-items:center;gap:7px;">
+                        <span class="trait-square" style="background:${tr.color}"></span>
+                        <span>${esc(t(lang, `traits.${tr.key}`))}</span>
+                      </span>
+                    </td>
+                    <td class="num">${a}</td>
+                    <td class="num">${b}</td>
+                    <td class="num" style="color:${diff === 0 ? 'var(--text-muted)' : diff > 0 ? 'var(--accent-emerald)' : 'var(--accent-canary)'}">${diffStr}</td>
+                  </tr>
+                `;
+                  }).join('')
+            }
           </tbody>
         </table>
       </div>
@@ -1668,19 +1781,24 @@ export function renderCompare(state) {
               <td class="num" style="color:var(--accent-canary)">${playerB.lexicon.weRatio}%</td>
             </tr>
             <tr>
+              <td>${lang === 'de' ? 'Script-Break Signal' : 'Script-Break Signal'}</td>
+              <td class="num">${psychA.scriptBreakScore}</td>
+              <td class="num">${psychB.scriptBreakScore}</td>
+            </tr>
+            <tr>
               <td>${esc(t(lang, 'compare.lossVolatility'))}</td>
-              <td class="num">${playerA.contextEmotionality.loss.intensity}/100</td>
-              <td class="num">${playerB.contextEmotionality.loss.intensity}/100</td>
+              <td class="num">${playerA.contextEmotionality.loss.intensity}</td>
+              <td class="num">${playerB.contextEmotionality.loss.intensity}</td>
             </tr>
             <tr>
               <td>${esc(t(lang, 'compare.mediaRisk'))}</td>
-              <td class="num">${esc(t(lang, `riskLevels.${playerA.riskLevel}`))}</td>
-              <td class="num">${esc(t(lang, `riskLevels.${playerB.riskLevel}`))}</td>
+              <td class="num">${esc(riskA.label[lang])}</td>
+              <td class="num">${esc(riskB.label[lang])}</td>
             </tr>
             <tr>
               <td>${esc(t(lang, 'compare.sampleSize'))}</td>
-              <td class="num">${totalSources(playerA)}</td>
-              <td class="num">${totalSources(playerB)}</td>
+              <td class="num" style="${srcA < 4 ? 'color:var(--accent-amber)' : ''}">${srcA}</td>
+              <td class="num" style="${srcB < 4 ? 'color:var(--accent-amber)' : ''}">${srcB}</td>
             </tr>
           </tbody>
         </table>

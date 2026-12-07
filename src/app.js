@@ -94,6 +94,7 @@ const state = {
   selectedPlayerId: null,
   selectedCoachId: null,
   compareIds: [],
+  compareTab: 'ocean', // ocean | traits
   discovery: {
     query: '',
     scanning: false,
@@ -937,6 +938,12 @@ document.addEventListener('click', (e) => {
 
   if (action === 'coach-profile-tab') {
     state.coachUi.profileTab = actionEl.dataset.tab === 'radar' ? 'radar' : 'ocean';
+    render();
+    return;
+  }
+
+  if (action === 'compare-tab') {
+    state.compareTab = actionEl.dataset.tab === 'traits' ? 'traits' : 'ocean';
     render();
     return;
   }
